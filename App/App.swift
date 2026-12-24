@@ -166,7 +166,13 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudi
     @Published var missing = false
     /// 正在读哪一条
     @Published private(set) var now: (key: String, from: Source)?
+    /// 上一条录音是否完整放完，供模拟器测试查看
+    private(set) var done: String?
     private var player: AVAudioPlayer?
+    private var utterance: AVSpeechUtterance?
+    private var turn = 0
+    /// 音频会话启动较慢，放到后台做，界面不停顿
+    private let queue = DispatchQueue(label: "tts", qos: .userInitiated)
     private let synth = AVSpeechSynthesizer()
     private let voice = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "ja-JP" }
         .max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "ja-JP")
@@ -180,35 +186,62 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudi
     static func speak(_ text: String, key: String? = nil) { shared.say(text, key ?? text) }
 
     private func say(_ text: String, _ key: String) {
+        turn += 1
+        let t = turn
         player?.stop()
         player = nil
+        utterance = nil
+        done = nil
+        now = nil
         synth.stopSpeaking(at: .immediate)
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
-        try? session.setActive(true)
-        if let d = VoicePack.shared?.clip(key), let p = try? AVAudioPlayer(data: d, fileTypeHint: "public.aac-audio") {
-            p.delegate = self
-            if p.play() { player = p; now = (key, .clip); return }
+        queue.async {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+            try? session.setActive(true)
+            let p = VoicePack.shared?.clip(key).flatMap { try? AVAudioPlayer(data: $0, fileTypeHint: "public.aac-audio") }
+            p?.prepareToPlay()
+            // 准备期间又点了别的，就不放这一条
+            DispatchQueue.main.async { if t == self.turn { self.start(p, text, key) } }
         }
-        guard let voice else { now = nil; missing = true; return }
+    }
+
+    private func start(_ p: AVAudioPlayer?, _ text: String, _ key: String) {
+        if let p {
+            p.delegate = self
+            if p.play() {
+                player = p
+                now = (key, .clip)
+                // 万一没有收到放完的通知，也要恢复按钮
+                DispatchQueue.main.asyncAfter(deadline: .now() + p.duration + 2) { if p === self.player && !p.isPlaying { self.finish() } }
+                return
+            }
+        }
+        guard let voice else { finish(); missing = true; return }
         let u = AVSpeechUtterance(string: text.replacingOccurrences(of: "（　　）", with: "、"))
         u.voice = voice
         u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+        utterance = u
         now = (key, .system)
         synth.speak(u)
     }
 
     private func finish() {
+        player = nil
+        utterance = nil
         now = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        queue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
-        DispatchQueue.main.async { if !s.isSpeaking && self.player == nil { self.finish() } }
+        DispatchQueue.main.async { if u === self.utterance { self.finish() } }
     }
 
-    func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully: Bool) {
-        DispatchQueue.main.async { if p === self.player { self.player = nil; self.finish() } }
+    func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully ok: Bool) {
+        DispatchQueue.main.async {
+            guard p === self.player else { return }
+            if ok { self.done = self.now?.key }
+            self.finish()
+        }
     }
 }
 
@@ -222,6 +255,6 @@ struct SpeakButton: View {
     var body: some View {
         let on = tts.now?.key == (key ?? text)
         TextButton("朗读", icon: on ? "speaker.wave.3.fill" : "speaker.wave.2") { Tts.speak(text, key: key) }
-            .accessibilityValue(on ? tts.now?.from.rawValue ?? "" : "")
+            .accessibilityValue(on ? tts.now?.from.rawValue ?? "" : Store.testing && tts.done == (key ?? text) ? "录音放完" : "")
     }
 }
