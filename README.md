@@ -1,0 +1,13 @@
+# 变形助词通（iOS）
+
+日语动词／形容词变形、助词、敬语的学习与刷题 App。SwiftUI，iOS 16 以上，完全离线。
+
+- `Core/` 题库、课程、复习算法（纯 Swift，不依赖界面）
+- `App/` 界面
+- `Checks/` 逻辑检查，电脑上运行 `sh tools/check.sh`
+- `UITests/` 模拟器流程与截图
+- `VERSION` 版本号，安装包文件名会带上它
+
+编译：GitHub Actions 的 `build`，产物是未签名 IPA，需自行签名安装。
+
+部分例句改编自 [Tatoeba](https://tatoeba.org)，CC BY 2.0 FR。

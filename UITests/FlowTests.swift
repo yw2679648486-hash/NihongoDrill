@@ -1,0 +1,232 @@
+import XCTest
+
+/// 在模拟器里走一遍主要流程并截图
+final class FlowTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch(reset: Bool = true, _ extra: [String] = []) {
+        app = XCUIApplication()
+        app.launchArguments = ["-uitest"] + (reset ? ["-reset"] : []) + extra
+        app.launch()
+        XCTAssert(app.staticTexts["今天，学会一个用法"].waitForExistence(timeout: 20))
+    }
+
+    private func shot(_ name: String) {
+        Thread.sleep(forTimeInterval: 0.7)
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private func button(_ prefix: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    private func tap(_ prefix: String) {
+        let b = button(prefix)
+        XCTAssert(b.waitForExistence(timeout: 8), "找不到按钮：\(prefix)")
+        for _ in 0..<6 where !b.isHittable { app.swipeUp() }
+        b.tap()
+    }
+
+    private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
+
+    private func pick(right: Bool) {
+        let b = right ? app.buttons["right"].firstMatch
+            : app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'wrong'")).firstMatch
+        XCTAssert(b.waitForExistence(timeout: 8), "没有选项")
+        for _ in 0..<6 where !b.isHittable { app.swipeUp() }
+        b.tap()
+    }
+
+    /// 从当前步走到课末；misses：前几道互动题故意先错一次
+    private func walkLesson(_ name: String, misses: Int = 0) {
+        var left = misses
+        for n in 0..<60 {
+            if button("做 5 道小测").exists { return }
+            if button("揭晓").exists { shot("\(name)-\(n)-揭晓前"); while button("揭晓").exists { button("揭晓").tap() }; shot("\(name)-\(n)-揭晓后") }
+            if button("给我提示").exists {
+                if left > 0 {
+                    left -= 1
+                    pick(right: false)
+                    shot("\(name)-\(n)-选错")
+                    tap("给我提示")
+                    shot("\(name)-\(n)-提示")
+                }
+                pick(right: true)
+            }
+            shot("\(name)-\(n)")
+            let next = ["继续", "我来试试", "查看本课收获"].map(button).first { $0.exists }
+            XCTAssertNotNil(next, "第 \(n) 步没有前进按钮")
+            next!.tap()
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTFail("课堂走不到课末")
+    }
+
+    private func quiz(rights: Int, of n: Int) {
+        for i in 0..<n {
+            pick(right: i < rights)
+            XCTAssert(button("下一题").waitForExistence(timeout: 5) || button("查看结果").exists)
+            if i == 0 || i == rights { shot("小测-第\(i + 1)题答后") }
+            (button("下一题").exists ? button("下一题") : button("查看结果")).tap()
+        }
+    }
+
+    func test1LessonFlow() {
+        launch()
+        shot("首页-全新")
+        tap("开始学习")
+        walkLesson("第1课", misses: 1)
+        shot("课末")
+        // 课末回练后仍回到课末
+        if app.buttons.matching(NSPredicate(format: "label CONTAINS '换一道同类新题'")).firstMatch.exists {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS '换一道同类新题'")).firstMatch.tap()
+            pick(right: true)
+            shot("回练-答对")
+            tap("返回")
+            XCTAssert(button("做 5 道小测").waitForExistence(timeout: 5), "回练后没有回到课末")
+        }
+        tap("做 5 道小测")
+        shot("小测-第1题")
+        quiz(rights: 5, of: 5)
+        XCTAssert(app.staticTexts["🎉 第 1 课过关！"].waitForExistence(timeout: 5))
+        shot("小测结果-过关")
+        tap("下一课")
+        XCTAssert(app.buttons["退出课堂"].waitForExistence(timeout: 5))
+        while button("揭晓").exists { button("揭晓").tap() }
+        if button("给我提示").exists { pick(right: true) }
+        tap(["继续", "我来试试"].first { button($0).exists } ?? "继续")
+        shot("第2课-第2步")
+        app.buttons["退出课堂"].tap()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '已完成 1 /'")).firstMatch.waitForExistence(timeout: 5))
+        shot("首页-有断点")
+        // 重启后断点和进度都在
+        app.terminate()
+        launch(reset: false)
+        XCTAssert(button("继续学习").exists, "重启后没有断点")
+        tap("继续学习")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 /'")).firstMatch.waitForExistence(timeout: 5), "没有回到第 2 步")
+    }
+
+    func test2FailedQuizAndWrongBook() {
+        launch()
+        tab("课程")
+        shot("课程表")
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH '直接小测'")).firstMatch.tap()
+        // 前 2 题对，后 3 题错；错题会当场重考
+        for i in 0..<20 {
+            if app.staticTexts["还差一点"].exists { break }
+            let retry = app.staticTexts["当场重考"].exists
+            pick(right: i < 2 || retry)
+            if i == 2 { shot("小测-答错解析") }
+            if retry { shot("小测-重考-\(i)") }
+            (button("下一题").exists ? button("下一题") : button("查看结果")).tap()
+        }
+        XCTAssert(app.staticTexts["还差一点"].waitForExistence(timeout: 5))
+        shot("小测结果-未过")
+        app.navigationBars.buttons.firstMatch.tap()
+        tab("复习")
+        app.segmentedControls.buttons["全部 3"].tap()
+        shot("错题本")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '错 1 次'")).firstMatch.tap()
+        XCTAssert(button("移出错题本").waitForExistence(timeout: 5) || app.navigationBars["错题"].exists)
+        shot("错题详情")
+        app.buttons["关闭"].tap()
+        tap("记忆原理")
+        shot("记忆原理")
+    }
+
+    func test3PracticeAndReference() {
+        launch()
+        tap("自由练习")
+        shot("自由练习")
+        tap("开始")
+        for i in 0..<3 {
+            pick(right: i != 1)
+            shot("练习-\(i)")
+            tap("下一题")
+        }
+        app.navigationBars.buttons.firstMatch.tap()
+        tab("速查")
+        shot("速查")
+        for (row, name) in [("动词分类", "动词分类"), ("动词各种", "变形规则"), ("形容词", "形容词"), ("敬语", "敬语")] {
+            tap(row); shot("速查-\(name)")
+            app.swipeUp(); shot("速查-\(name)-2")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        tap("动词查询")
+        app.searchFields.firstMatch.tap()
+        app.searchFields.firstMatch.typeText("たべ")
+        shot("动词查询-搜索")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '食べる'")).firstMatch.tap()
+        shot("动词详情")
+        app.navigationBars.buttons.firstMatch.tap()
+        if button("取消").exists { button("取消").tap() } else if button("关闭").exists { button("关闭").tap() }
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("助词")
+        shot("助词列表")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '种用法'")).element(boundBy: 2).tap()
+        shot("助词详情")
+    }
+
+    /// 助词、敬语、形容词各走一课；深色
+    func test4OtherTracksDark() {
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        launch()
+        shot("深色-首页")
+        tab("课程")
+        for t in ["助词", "形容词", "敬语"] {
+            button(t + " ").tap()
+            shot("深色-课程-\(t)")
+            button("第 1 课").tap()
+            walkLesson("深色-\(t)1", misses: 1)
+            shot("深色-\(t)-课末")
+            tap("回首页")
+            tab("课程")
+        }
+    }
+
+    func test5LargeText() {
+        launch(reset: true, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        shot("大字-首页")
+        tap("开始学习")
+        shot("大字-课堂1")
+        for i in 0..<3 {
+            while button("揭晓").exists { button("揭晓").tap() }
+            if button("给我提示").exists { pick(right: true) }
+            tap(["继续", "我来试试", "查看本课收获"].first { button($0).exists } ?? "继续")
+            shot("大字-课堂\(i + 2)")
+        }
+        app.buttons["退出课堂"].tap()
+        tab("课程"); shot("大字-课程")
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH '直接小测'")).firstMatch.tap()
+        shot("大字-小测")
+    }
+
+    /// 故意连错两次：看推导、换同规则的题
+    func test6Derive() {
+        launch()
+        tap("开始学习")
+        for _ in 0..<20 where !button("给我提示").exists {
+            while button("揭晓").exists { button("揭晓").tap() }
+            tap(["继续", "我来试试"].first { button($0).exists } ?? "继续")
+        }
+        let wrongs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'wrong'"))
+        if wrongs.count >= 2 { wrongs.element(boundBy: 0).tap(); wrongs.element(boundBy: 1).tap(); shot("看推导") }
+        if button("换一道同规则的题").exists {
+            tap("换一道同规则的题")
+            XCTAssert(app.staticTexts["再练一道"].waitForExistence(timeout: 5))
+            shot("换题")
+            pick(right: true)
+        }
+        app.buttons["退出课堂"].tap()
+        shot("首页-有回练")
+        tap("课堂回练")
+        shot("回练列表")
+    }
+}

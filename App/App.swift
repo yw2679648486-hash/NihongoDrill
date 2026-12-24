@@ -1,0 +1,175 @@
+import AVFoundation
+import SwiftUI
+
+@main
+struct NihongoApp: App {
+    @StateObject private var store = Store()
+    @StateObject private var nav = Nav()
+    var body: some Scene {
+        WindowGroup {
+            RootView().environmentObject(store).environmentObject(nav).tint(C.primary)
+        }
+    }
+}
+
+/// 界面用的数据入口：错题本和课程进度变化时刷新界面
+final class Store: ObservableObject {
+    let srs: Srs
+    let progress: Progress
+    /// 自动化测试时才标出正确选项
+    static let testing = CommandLine.arguments.contains("-uitest")
+
+    init() {
+        let dir = try! FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let file = dir.appendingPathComponent("srs.json")
+        if Store.testing && CommandLine.arguments.contains("-reset") {
+            try? FileManager.default.removeItem(at: file)
+            UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
+        }
+        srs = Srs(file)
+        progress = Progress(PrefStore())
+        srs.changed = { [weak self] in self?.objectWillChange.send() }
+        progress.changed = { [weak self] in self?.objectWillChange.send() }
+        // 提前在后台把题库解析好，打开第一课不用等
+        DispatchQueue.global(qos: .userInitiated).async { _ = Course.byTrack; _ = Particles.itemById }
+    }
+}
+
+struct QuizSpec: Hashable {
+    var topics: [Topic]
+    var count: Int
+    var mode: Mode
+    var only: String?
+    var lessonId: String?
+    var learnedOnly = false
+    var key = UUID()
+
+    static func lesson(_ l: Lesson) -> QuizSpec { QuizSpec(topics: [l.track.topic], count: Course.quizSize, mode: .NEW, lessonId: l.id) }
+}
+
+enum Screen: Hashable {
+    case quiz(QuizSpec)
+    case lesson(String, fromStart: Bool = false)
+    case lessonEnd(String)
+    case stepReview(String)
+    case rehearse, practice, memory
+    case verbClass, formRules, verbList, verbDetail(String), adjRules, keigo, particleList, particleDetail(String)
+}
+
+enum Tab: Int, CaseIterable {
+    case home, course, review, learn
+    var label: String { ["学习", "课程", "复习", "速查"][rawValue] }
+    var icon: String { ["house", "book", "clock.arrow.circlepath", "magnifyingglass"][rawValue] }
+}
+
+final class Nav: ObservableObject {
+    @Published var tab = Tab.home
+    @Published var paths: [[Screen]] = Array(repeating: [], count: Tab.allCases.count)
+
+    func go(_ s: Screen) { paths[tab.rawValue].append(s) }
+    func back() { if !paths[tab.rawValue].isEmpty { paths[tab.rawValue].removeLast() } }
+    func replace(_ s: Screen) {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
+            let i = tab.rawValue
+            paths[i] = paths[i].dropLast() + [s]
+        }
+    }
+    func open(_ t: Tab) {
+        paths[tab.rawValue] = []
+        paths[t.rawValue] = []
+        tab = t
+    }
+}
+
+struct RootView: View {
+    @EnvironmentObject var nav: Nav
+    @ObservedObject private var tts = Tts.shared
+    var body: some View {
+        TabView(selection: $nav.tab) {
+            ForEach(Tab.allCases, id: \.self) { t in
+                NavigationStack(path: $nav.paths[t.rawValue]) {
+                    root(t).navigationDestination(for: Screen.self) { s in
+                        ScreenView(screen: s).id(s).toolbar(.hidden, for: .tabBar)
+                    }
+                }
+                .tabItem { Label(t.label, systemImage: t.icon) }
+                .tag(t)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .alert("没有日语语音", isPresented: $tts.missing) { Button("好") {} } message: {
+            Text("请在 设置 → 辅助功能 → 朗读内容 → 声音 里下载日语语音。")
+        }
+    }
+
+    @ViewBuilder private func root(_ t: Tab) -> some View {
+        switch t {
+        case .home: HomeView()
+        case .course: CourseView()
+        case .review: WrongBookView()
+        case .learn: LearnView()
+        }
+    }
+}
+
+struct ScreenView: View {
+    let screen: Screen
+    @EnvironmentObject var store: Store
+    var body: some View {
+        switch screen {
+        case .quiz(let q): QuizView(spec: q, store: store)
+        case .lesson(let id, let fromStart): LessonView(lesson: Course.byId[id]!, fromStart: fromStart, store: store)
+        case .lessonEnd(let id): LessonEndView(l: Course.byId[id]!)
+        case .stepReview(let id): StepReviewView(stepId: id)
+        case .rehearse: RehearseView()
+        case .practice: PracticeView()
+        case .memory: MemoryView()
+        case .verbClass: VerbClassView()
+        case .formRules: FormRulesView()
+        case .verbList: VerbListView()
+        case .verbDetail(let k): VerbDetailView(v: Verbs.byKanji(k)!)
+        case .adjRules: AdjRulesView()
+        case .keigo: KeigoView()
+        case .particleList: ParticleListView()
+        case .particleDetail(let id): ParticleDetailView(p: Particles.byId[id]!)
+        }
+    }
+}
+
+/// 系统语音朗读日语；静音开关打开时也能听到，读的时候压低其他声音
+final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    static let shared = Tts()
+    @Published var missing = false
+    private let synth = AVSpeechSynthesizer()
+    private let voice = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "ja-JP" }
+        .max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "ja-JP")
+
+    override init() {
+        super.init()
+        synth.delegate = self
+    }
+
+    static func speak(_ text: String) { shared.say(text) }
+
+    private func say(_ text: String) {
+        guard let voice else { missing = true; return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        synth.stopSpeaking(at: .immediate)
+        let u = AVSpeechUtterance(string: text.replacingOccurrences(of: "（　　）", with: "、"))
+        u.voice = voice
+        u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+        synth.speak(u)
+    }
+
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
+        if !s.isSpeaking { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    }
+}
+
+struct SpeakButton: View {
+    let text: String
+    var body: some View { TextButton("朗读", icon: "speaker.wave.2") { Tts.speak(text) } }
+}

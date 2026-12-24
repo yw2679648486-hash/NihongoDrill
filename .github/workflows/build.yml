@@ -1,0 +1,58 @@
+name: build
+on:
+  workflow_dispatch:
+    inputs:
+      runner: { description: 机器, default: macos-latest }
+      ref_tag: { description: 标记, default: "" }
+run-name: "build ${{ inputs.runner }} ${{ inputs.ref_tag }}"
+permissions: { contents: read }
+env: { HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_INSTALL_CLEANUP: "1" }
+jobs:
+  ipa:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - &setup
+        name: 准备
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version
+          brew install xcodegen
+          export APP_VERSION=$(cat VERSION) APP_BUILD=$GITHUB_RUN_NUMBER
+          echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
+          xcodegen generate
+      - name: 编译
+        run: |
+          set -o pipefail
+          xcodebuild -project NihongoDrill.xcodeproj -scheme NihongoDrill -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | grep -E 'error|warning: |BUILD' | sort -u
+      - name: 封包
+        run: |
+          mkdir Payload && cp -R dd/Build/Products/Release-iphoneos/NihongoDrill.app Payload/
+          plutil -p Payload/NihongoDrill.app/Info.plist; vtool -show-build Payload/NihongoDrill.app/NihongoDrill
+          zip -qry "NihongoDrill-iOS-v$APP_VERSION.ipa" Payload; ls -la *.ipa
+      - uses: actions/upload-artifact@v4
+        with: { name: ipa, path: "*.ipa" }
+  ui:
+    needs: ipa
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [test1LessonFlow, test2FailedQuizAndWrongBook, test3PracticeAndReference, test4OtherTracksDark, test5LargeText, test6Derive]
+    steps:
+      - uses: actions/checkout@v4
+      - *setup
+      - name: 模拟器流程
+        run: |
+          set -o pipefail
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];c=[(k,x) for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']];k=max(c,key=lambda t:[int(n) for n in t[0].split('iOS-')[1].split('-')])[0];l=[x for q,x in c if q==k];p=[x for x in l if x['name'].endswith('Plus') or 'e' in x['name'].split()[-1]] or l;print(k,p[0]['name'],file=sys.stderr);print(p[0]['udid'])")
+          xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null
+          xcodebuild test -project NihongoDrill.xcodeproj -scheme NihongoDrill -destination "id=$U" -derivedDataPath dd -resultBundlePath r.xcresult -only-testing:UITests/FlowTests/${{ matrix.part }} CODE_SIGNING_ALLOWED=NO | grep -E 'error|Test Case|TEST|找不到'
+      - name: 导出截图
+        if: always()
+        run: xcrun xcresulttool export attachments --path r.xcresult --output-path shots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.part }}", path: shots }
