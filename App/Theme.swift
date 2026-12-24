@@ -97,6 +97,7 @@ enum Typeset {
 
     /// 6 字以内的「…」、短假名词、汉字＋送假名不在中间断行（插入词连接符）
     static func keep(_ s: String, _ mode: Mode) -> String {
+        let s = s.replacingOccurrences(of: "✔", with: "✓") // ✔ 会变成深灰色表情，深色模式下看不清
         let r = NSMutableString(string: s)
         for m in regex.matches(in: s, range: NSRange(location: 0, length: r.length)).reversed() {
             r.replaceCharacters(in: m.range, with: glue((s as NSString).substring(with: m.range)))
