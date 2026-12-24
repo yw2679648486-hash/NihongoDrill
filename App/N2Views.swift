@@ -64,7 +64,8 @@ struct N2SettingsView: View {
                 }
             }
             T("新词的顺序：先学你错题本里考过的，再学真题里出现过的，最后是其余的。", 13, .regular, C.sub)
-            T("单词例句大部分来自 Tatoeba（tatoeba.org），CC BY 2.0 FR，译文转成了简体；其余是真题原句和自编例句。", 12, .regular, C.sub)
+            T("单词例句来自 Tatoeba（tatoeba.org，CC BY 2.0 FR，译文转成了简体）、自编句子和真题原句。", 12, .regular, C.sub)
+            if let v = VoicePack.shared { T("朗读音频 \(v.count) 条，由语音合成软件 VOICEVOX 生成。单词 VOICEVOX:No.7，例句 VOICEVOX:玄野武宏。", 12, .regular, C.sub) }
         }
     }
 }
@@ -211,7 +212,7 @@ struct N2InfoCard: View {
             if w.exam == 2 { Tag("考过", C.accent) }
         }
         T(w.zh, 18, .medium).padding(.top, 4)
-        SpeakButton(text: w.kana.replacingOccurrences(of: "～", with: ""))
+        SpeakButton(text: w.kana.replacingOccurrences(of: "～", with: ""), key: w.id)
         if let e = w.ex, let z = w.exZh { example(e, z) }
     }
 
@@ -257,7 +258,7 @@ private struct N2QuestionCard: View {
                 if q.form != .fill || learning || hint || done { T(s, 15, .regular, C.sub) }
                 else { TextButton("看译文", icon: "lightbulb") { hint = true } }
             }
-            if q.form == .sound { SpeakButton(text: q.body.replacingOccurrences(of: "～", with: "")) }
+            if q.form == .sound { SpeakButton(text: q.body.replacingOccurrences(of: "～", with: ""), key: q.item.id) }
         }
     }
 }

@@ -159,10 +159,14 @@ struct ScreenView: View {
     }
 }
 
-/// 系统语音朗读日语；静音开关打开时也能听到，读的时候压低其他声音
-final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+/// 朗读日语：音频包里有的放录好的，没有的用系统语音。静音开关打开时也能听到，读的时候压低其他声音
+final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
+    enum Source: String { case clip = "正在播放", system = "系统朗读" }
     static let shared = Tts()
     @Published var missing = false
+    /// 正在读哪一条
+    @Published private(set) var now: (key: String, from: Source)?
+    private var player: AVAudioPlayer?
     private let synth = AVSpeechSynthesizer()
     private let voice = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "ja-JP" }
         .max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "ja-JP")
@@ -172,25 +176,52 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         synth.delegate = self
     }
 
-    static func speak(_ text: String) { shared.say(text) }
+    /// key：单词用 id（同样的假名声调可能不同），句子就是原文
+    static func speak(_ text: String, key: String? = nil) { shared.say(text, key ?? text) }
 
-    private func say(_ text: String) {
-        guard let voice else { missing = true; return }
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
-        try? AVAudioSession.sharedInstance().setActive(true)
+    private func say(_ text: String, _ key: String) {
+        player?.stop()
+        player = nil
         synth.stopSpeaking(at: .immediate)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+        try? session.setActive(true)
+        if let d = VoicePack.shared?.clip(key), let p = try? AVAudioPlayer(data: d, fileTypeHint: "public.aac-audio") {
+            p.delegate = self
+            if p.play() { player = p; now = (key, .clip); return }
+        }
+        guard let voice else { now = nil; missing = true; return }
         let u = AVSpeechUtterance(string: text.replacingOccurrences(of: "（　　）", with: "、"))
         u.voice = voice
         u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+        now = (key, .system)
         synth.speak(u)
     }
 
+    private func finish() {
+        now = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
-        if !s.isSpeaking { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        DispatchQueue.main.async { if !s.isSpeaking && self.player == nil { self.finish() } }
+    }
+
+    func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully: Bool) {
+        DispatchQueue.main.async { if p === self.player { self.player = nil; self.finish() } }
     }
 }
 
 struct SpeakButton: View {
     let text: String
-    var body: some View { TextButton("朗读", icon: "speaker.wave.2") { Tts.speak(text) } }
+    var key: String?
+    @ObservedObject private var tts = Tts.shared
+
+    init(text: String, key: String? = nil) { self.text = text; self.key = key }
+
+    var body: some View {
+        let on = tts.now?.key == (key ?? text)
+        TextButton("朗读", icon: on ? "speaker.wave.3.fill" : "speaker.wave.2") { Tts.speak(text, key: key) }
+            .accessibilityValue(on ? tts.now?.from.rawValue ?? "" : "")
+    }
 }

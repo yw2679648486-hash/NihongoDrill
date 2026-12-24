@@ -281,6 +281,11 @@ final class FlowTests: XCTestCase {
         shot("深色-单词表")
         app.buttons.matching(NSPredicate(format: "label CONTAINS '分解'")).firstMatch.tap()
         shot("深色-单词详情")
+        // 单词有音频包里的录音
+        button("朗读").tap()
+        XCTAssert(value("正在播放"), "没有播放录音")
+        shot("深色-正在朗读")
+        XCTAssert(value(""), "播完没有恢复")
         app.navigationBars.buttons.firstMatch.tap()
         if button("取消").exists { button("取消").tap() } else if button("关闭").exists { button("关闭").tap() }
         app.navigationBars.buttons.firstMatch.tap()
@@ -299,6 +304,11 @@ final class FlowTests: XCTestCase {
         for _ in 0..<3 { tap(["记一记", "开始考"].first { button($0).exists } ?? "开始考") }
         pick(right: false)
         shot("深色-语法答错")
+    }
+
+    /// 等第一个朗读按钮变成这个状态
+    private func value(_ s: String) -> Bool {
+        XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", s), evaluatedWith: button("朗读"))], timeout: 15) == .completed
     }
 
     /// 故意连错两次：看推导、换同规则的题

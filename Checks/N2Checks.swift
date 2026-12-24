@@ -4,7 +4,7 @@ import Foundation
 enum N2Checks {
     static let all: [(String, () -> Void)] = [
         ("FSRS 官方数据", vectors), ("N2 语法表", grammar), ("N2 语法题", grammarQuestions), ("N2 单词题", wordQuestions),
-        ("N2 学习流程", learning), ("N2 复习流程", reviewing), ("N2 每日量", quota), ("N2 存档", file),
+        ("N2 学习流程", learning), ("N2 复习流程", reviewing), ("N2 每日量", quota), ("N2 存档", file), ("N2 朗读", voice),
     ]
     private static func ok(_ c: Bool, _ m: @autoclosure () -> String) { Checks.ok(c, m()) }
     private static func eq<T: Equatable>(_ a: T, _ b: T, _ m: String) { Checks.eq(a, b, m) }
@@ -206,6 +206,35 @@ enum N2Checks {
         eq(N2Memory(u).cards.count, 0, "坏存档")
         ok(FileManager.default.fileExists(atPath: u.deletingPathExtension().appendingPathExtension("bad.json").path), "坏存档留副本")
         ok(abs(N2Memory.day() - Int(Date().timeIntervalSince1970 / 86400)) <= 1, "日期")
+    }
+
+    /// 每个单词、每句例句都有音频，而且每段都是完整的 AAC
+    private static func voice() {
+        let env = ProcessInfo.processInfo.environment
+        let u = URL(fileURLWithPath: env["N2_VOICE"] ?? "Assets/n2voice.bin")
+        guard let v = VoicePack(u) else { return ok(false, "音频包打不开 \(u.path)") }
+        // 只给了完整词表、没给完整音频包时，只查样例包本身
+        if env["N2_JSON"] == nil || env["N2_VOICE"] != nil {
+            for w in N2.words {
+                ok(v.clip(w.id) != nil, "单词没有音频 \(w.id)")
+                if let e = w.ex { ok(v.clip(e) != nil, "例句没有音频 \(e)") }
+            }
+        }
+        if env["N2_VOICE"] != nil { for g in N2.grammar { for e in [g.ex1, g.ex2] { ok(v.clip(N2Grammar.plain(e)) != nil, "语法例句没有音频 \(e)") } } }
+        for k in v.keys {
+            let d = [UInt8](v.clip(k) ?? Data())
+            var i = 0, frames = 0
+            while i + 7 <= d.count, d[i] == 0xFF, d[i + 1] & 0xF0 == 0xF0 {
+                i += Int(d[i + 3] & 3) << 11 | Int(d[i + 4]) << 3 | Int(d[i + 5]) >> 5
+                frames += 1
+            }
+            let sec = Double(frames) * 1024 / 24000
+            ok(i == d.count && sec > 0.25 && sec < 30, "音频不完整 \(k) \(sec) 秒")
+        }
+        ok(v.clip("没有这一条") == nil, "不存在的键")
+        let bad = FileManager.default.temporaryDirectory.appendingPathComponent("v-\(UUID().uuidString).bin")
+        for s in ["", "N2V1", "N2V1\u{7f}\u{7f}\u{7f}\u{0}{}", "其他文件"] { try! Data(s.utf8).write(to: bad); ok(VoicePack(bad) == nil, "坏音频包") }
+        try? FileManager.default.removeItem(at: bad)
     }
 
     /// 打印一些题目供人工看
