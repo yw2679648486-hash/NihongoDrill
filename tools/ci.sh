@@ -2,7 +2,9 @@
 # 同时排多台机器，留下最先开工的一台，等到结束并打印错误。用法：tools/ci.sh <标记>
 cd "$(dirname "$0")/.." || exit 1
 TAG="${1:-$(date +%H%M%S)}"
-for r in macos-26 macos-latest macos-15; do gh workflow run build.yml -f runner=$r -f ref_tag="$TAG" >/dev/null || exit 1; done
+for r in macos-26 macos-latest macos-15; do
+  for t in 1 2 3 4; do gh workflow run build.yml -f runner=$r -f ref_tag="$TAG" >/dev/null && break; sleep 5; done
+done
 W=""
 for _ in $(seq 180); do
   sleep 10

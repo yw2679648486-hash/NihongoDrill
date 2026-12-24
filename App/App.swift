@@ -5,6 +5,13 @@ import SwiftUI
 struct NihongoApp: App {
     @StateObject private var store = Store()
     @StateObject private var nav = Nav()
+
+    init() {
+        let color: [NSAttributedString.Key: Any] = [.foregroundColor: UIColor(C.text)]
+        UINavigationBar.appearance().titleTextAttributes = color
+        UINavigationBar.appearance().largeTitleTextAttributes = color
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(store).environmentObject(nav).tint(C.primary)

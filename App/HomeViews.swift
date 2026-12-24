@@ -36,7 +36,7 @@ struct HomeView: View {
 
                 HStack(alignment: .top, spacing: 10) {
                     stat("今日做题", "\(today[0])")
-                    stat("今日正确率", today[0] == 0 ? "—" : "\(today[1] * 100 / today[0])%")
+                    stat("今日正确率", today[0] == 0 ? "-" : "\(today[1] * 100 / today[0])%")
                     stat("连续天数", "\(srs.streak())")
                 }
                 .padding(.top, 18)
@@ -93,7 +93,7 @@ private struct Hero: View {
                     .padding(.horizontal, 20).frame(minHeight: 50)
                     .background(Color(UIColor(rgb: 0xFFF9EC)), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 }
-                .buttonStyle(Press()).padding(.top, 26)
+                .buttonStyle(Press()).padding(.top, 38)
             } else {
                 T("全部课程都学完了 🎉", 24, .bold, .white)
                 T("可以去复习，或在课程里重温任意一课。", 14, .regular, soft).padding(.top, 6).padding(.bottom, 60)

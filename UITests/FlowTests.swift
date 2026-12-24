@@ -212,18 +212,23 @@ final class FlowTests: XCTestCase {
     func test6Derive() {
         launch()
         tap("开始学习")
-        for _ in 0..<20 where !button("给我提示").exists {
-            while button("揭晓").exists { button("揭晓").tap() }
-            tap(["继续", "我来试试"].first { button($0).exists } ?? "继续")
-        }
         let wrongs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'wrong'"))
-        if wrongs.count >= 2 { wrongs.element(boundBy: 0).tap(); wrongs.element(boundBy: 1).tap(); shot("看推导") }
-        if button("换一道同规则的题").exists {
-            tap("换一道同规则的题")
-            XCTAssert(app.staticTexts["再练一道"].waitForExistence(timeout: 5))
-            shot("换题")
-            pick(right: true)
+        for _ in 0..<20 where wrongs.count < 2 {
+            while button("揭晓").exists { button("揭晓").tap() }
+            if button("给我提示").exists { pick(right: true) }
+            tap(["继续", "我来试试"].first { button($0).exists } ?? "继续")
+            Thread.sleep(forTimeInterval: 0.5)
         }
+        wrongs.element(boundBy: 0).tap()
+        Thread.sleep(forTimeInterval: 0.6)
+        wrongs.element(boundBy: 1).tap()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '看看怎么推出来'")).firstMatch.waitForExistence(timeout: 5)
+            || button("换一道同规则的题").exists)
+        shot("看推导")
+        tap("换一道同规则的题")
+        XCTAssert(app.staticTexts["再练一道"].waitForExistence(timeout: 5))
+        shot("换题")
+        pick(right: false)
         app.buttons["退出课堂"].tap()
         shot("首页-有回练")
         tap("课堂回练")
