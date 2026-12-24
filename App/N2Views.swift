@@ -156,15 +156,15 @@ struct N2SessionView: View {
                         } else {
                             VStack(alignment: .leading, spacing: 12) {
                                 let ok = m.reply == .option(q.answer)
-                                T(ok ? "✅ 答对了" : "❌ 没记住，过几题会再考", 16, .bold, ok ? C.good : C.bad)
+                                T(ok ? "✅ 答对了" : "❌ 没记住，过几题会再考", 16, .bold, ok ? C.good : C.bad).id("result")
                                 N2InfoCard(item: q.item, teaching: false)
                             }
-                            .id("explain")
                         }
                     }
                     .frame(maxWidth: 640).frame(maxWidth: .infinity).padding(16)
                 }
-                .onChange(of: m.reply) { r in if r != .none { withAnimation { sv.scrollTo("explain", anchor: .bottom) } } }
+                // 停在选项和说明之间，还看得到自己选了什么
+                .onChange(of: m.reply) { r in if r != .none { withAnimation { sv.scrollTo("result", anchor: UnitPoint(x: 0.5, y: 0.5)) } } }
             }
             .id(s.index)
             if m.reply != .none {
