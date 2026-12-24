@@ -32,6 +32,12 @@ final class FlowTests: XCTestCase {
         b.tap()
     }
 
+    /// 等课堂页真正出现，再判断有哪些按钮
+    private func openLesson(_ entry: String) {
+        tap(entry)
+        XCTAssert(app.buttons["退出课堂"].waitForExistence(timeout: 10), "课堂没有打开")
+    }
+
     private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
 
     private func pick(right: Bool) {
@@ -79,7 +85,7 @@ final class FlowTests: XCTestCase {
     func test1LessonFlow() {
         launch()
         shot("首页-全新")
-        tap("开始学习")
+        openLesson("开始学习")
         walkLesson("第1课", misses: 1)
         shot("课末")
         // 课末回练后仍回到课末
@@ -108,7 +114,7 @@ final class FlowTests: XCTestCase {
         app.terminate()
         launch(reset: false)
         XCTAssert(button("继续学习").exists, "重启后没有断点")
-        tap("继续学习")
+        openLesson("继续学习")
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '2 /'")).firstMatch.waitForExistence(timeout: 5), "没有回到第 2 步")
     }
 
@@ -181,7 +187,7 @@ final class FlowTests: XCTestCase {
         for t in ["助词", "形容词", "敬语"] {
             button(t + " ").tap()
             shot("深色-课程-\(t)")
-            button("第 1 课").tap()
+            openLesson("第 1 课")
             walkLesson("深色-\(t)1", misses: 1)
             shot("深色-\(t)-课末")
             tap("回首页")
@@ -202,7 +208,7 @@ final class FlowTests: XCTestCase {
     func test5LargeText() {
         launch(reset: true, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         shot("大字-首页")
-        tap("开始学习")
+        openLesson("开始学习")
         shot("大字-课堂1")
         for i in 0..<3 {
             while button("揭晓").exists { button("揭晓").tap() }
@@ -219,7 +225,7 @@ final class FlowTests: XCTestCase {
     /// 故意连错两次：看推导、换同规则的题
     func test6Derive() {
         launch()
-        tap("开始学习")
+        openLesson("开始学习")
         let wrongs = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'wrong'"))
         for _ in 0..<20 where wrongs.count < 2 {
             while button("揭晓").exists { button("揭晓").tap() }
