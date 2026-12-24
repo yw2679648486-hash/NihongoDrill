@@ -175,9 +175,7 @@ final class FlowTests: XCTestCase {
 
     /// 助词、敬语、形容词各走一课；深色
     func test4OtherTracksDark() {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        launch()
+        launch(reset: true, ["-dark"])
         shot("深色-首页")
         tab("课程")
         for t in ["助词", "形容词", "敬语"] {
@@ -189,6 +187,16 @@ final class FlowTests: XCTestCase {
             tap("回首页")
             tab("课程")
         }
+        button("形容词 ").tap()
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH '直接小测'")).firstMatch.tap()
+        pick(right: false)
+        shot("深色-小测答错")
+        app.navigationBars.buttons.firstMatch.tap()
+        tab("复习")
+        shot("深色-复习")
+        tab("速查")
+        tap("形容词变形")
+        shot("深色-形容词")
     }
 
     func test5LargeText() {

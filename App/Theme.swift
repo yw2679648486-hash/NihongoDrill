@@ -95,13 +95,19 @@ enum Typeset {
         return out
     }
 
-    /// 6 字以内的「…」和短假名词不在中间断行（插入词连接符）
-    static func keep(_ s: String) -> String {
+    /// 6 字以内的「…」、短假名词、汉字＋送假名不在中间断行（插入词连接符）
+    static func keep(_ s: String, _ mode: Mode) -> String {
         let r = NSMutableString(string: s)
         for m in regex.matches(in: s, range: NSRange(location: 0, length: r.length)).reversed() {
             r.replaceCharacters(in: m.range, with: glue((s as NSString).substring(with: m.range)))
         }
-        return r as String
+        var out = "", prev: Character = " "
+        for c in r as String {
+            if (isHan(prev) && hira(c)) || (mode == .ja && ((isHan(prev) && isHan(c)) || (kata(prev) && kata(c)))) { out.append("\u{2060}") }
+            out.append(c)
+            prev = c
+        }
+        return out
     }
     private static let regex = try! NSRegularExpression(pattern: "「[^」]{1,6}」|[\\u3041-\\u30FF]{2,4}")
     static func glue(_ s: String) -> String { s.map(String.init).joined(separator: "\u{2060}") }
@@ -158,7 +164,7 @@ struct T: View {
     }
 
     var body: some View {
-        Text(Typeset.make(Typeset.keep(s), size * k, weight, mode))
+        Text(Typeset.make(Typeset.keep(s, mode), size * k, weight, mode))
             .foregroundColor(color)
             .lineSpacing(size * k * 0.22)
             .fixedSize(horizontal: false, vertical: true)

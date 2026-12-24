@@ -8,7 +8,7 @@ struct LearnView: View {
                 RowItem(icon: "square.grid.2x2", title: "动词分类（最重要）", sub: "一类／二类／三类怎么判断，例外一类清单") { nav.go(.verbClass) }
                 RowItem(icon: "arrow.triangle.branch", title: "动词各种变形规则", sub: "ます・ない・て・た・可能・意向・命令・ば・被动・使役，带口诀") { nav.go(.formRules) }
                 RowItem(icon: "magnifyingglass", title: "动词查询", sub: "选任意动词，看全部变形和推导过程") { nav.go(.verbList) }
-                RowItem(icon: "textformat", title: "形容词变形", sub: "い形／な形规则对照，陷阱词") { nav.go(.adjRules) }
+                RowItem(icon: "slider.horizontal.3", title: "形容词变形", sub: "い形／な形规则对照，陷阱词") { nav.go(.adjRules) }
                 RowItem(icon: "person.2", title: "敬语", sub: "尊敬语／谦让语特殊动词表和公式") { nav.go(.keigo) }
                 RowItem(icon: "link", title: "助词", sub: "\(Particles.all.count) 个助词、\(Particles.usageMap.count) 种用法、\(Particles.items.count) 个例句") { nav.go(.particleList) }
             }

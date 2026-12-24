@@ -15,6 +15,7 @@ struct NihongoApp: App {
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(store).environmentObject(nav).tint(C.primary)
+                .preferredColorScheme(Store.testing && CommandLine.arguments.contains("-dark") ? .dark : nil)
         }
     }
 }
