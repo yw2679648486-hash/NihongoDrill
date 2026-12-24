@@ -64,6 +64,7 @@ struct N2SettingsView: View {
                 }
             }
             T("新词的顺序：先学你错题本里考过的，再学真题里出现过的，最后是其余的。", 13, .regular, C.sub)
+            T("单词例句大部分来自 Tatoeba（tatoeba.org），CC BY 2.0 FR，译文转成了简体；其余是真题原句和自编例句。", 12, .regular, C.sub)
         }
     }
 }
