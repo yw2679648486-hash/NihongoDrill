@@ -13,12 +13,14 @@ enum Checks {
     private static func rnd(_ s: Int) -> KRandom { KRandom(seed: Int64(s)) }
     private static func tmp() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("srs-\(UUID().uuidString).json") }
 
-    static func run() -> Bool {
-        let all: [(String, () -> Void)] = [
+    /// part 为空跑全部；base／n2 各跑一半，可以同时跑
+    static func run(_ part: String? = nil) -> Bool {
+        let base: [(String, () -> Void)] = [
             ("全部题目", allQuestions), ("课程", courseLessons), ("て形分组", teFormScopes), ("复习间隔", srsFlow), ("存档兼容", srsFile),
             ("课堂步骤", lessonSteps), ("跨课对比", crossLesson), ("旧断点", legacyBookmarks), ("断点与回练", bookmarks),
             ("只写一次", submitOnce), ("过关入口", completeOnlyByQuiz), ("交错与重考", mixing),
         ]
+        let all = part == "base" ? base : part == "n2" ? N2Checks.all : base + N2Checks.all
         for (name, f) in all {
             let before = fails.count
             f()

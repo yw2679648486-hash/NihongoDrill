@@ -29,6 +29,7 @@ struct HomeView: View {
                         nav.go(.quiz(QuizSpec(topics: Topic.allCases, count: min(due, 30), mode: .REVIEW)))
                     }
                 }
+                RowItem(icon: "graduationcap", title: "N2 单词和语法", sub: n2Line, warm: n2Due > 0) { nav.open(.n2) }
                 if !p.helped.isEmpty {
                     RowItem(icon: "lightbulb", title: "课堂回练", sub: "\(p.helped.count) 个知识点看过提示，独立答对后移出", warm: true) { nav.go(.rehearse) }
                 }
@@ -48,6 +49,12 @@ struct HomeView: View {
         }
         .background(C.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var n2Due: Int { N2Kind.allCases.reduce(0) { $0 + store.n2.dueCount($1) } }
+    private var n2Line: String {
+        let m = store.n2, new = "今天还可学 \(m.leftToday(.word)) 个词、\(m.leftToday(.grammar)) 条语法"
+        return n2Due > 0 ? "到期 \(n2Due) 个 · \(new)" : new
     }
 
     private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }

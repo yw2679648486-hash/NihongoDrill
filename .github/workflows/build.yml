@@ -41,8 +41,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: A, tests: test1LessonFlow test5LargeText test6Derive }
+          - { part: A, tests: test1LessonFlow test5LargeText test6Derive test8N2Lists }
           - { part: B, tests: test2FailedQuizAndWrongBook test3PracticeAndReference test4OtherTracksDark }
+          - { part: C, tests: test7N2 }
     steps:
       - uses: actions/checkout@v5
       - *setup

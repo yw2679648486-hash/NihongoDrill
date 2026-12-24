@@ -136,6 +136,9 @@ final class Srs {
         days[Srs.key(Date())] = d
     }
 
+    /// N2 的作答也算进每天的做题数和连续天数
+    func count(_ ok: Bool) { log(ok); save() }
+
     func today() -> [Int] { days[Srs.key(Date())] ?? [0, 0] }
 
     func streak() -> Int {

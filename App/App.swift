@@ -24,22 +24,29 @@ struct NihongoApp: App {
 final class Store: ObservableObject {
     let srs: Srs
     let progress: Progress
+    let n2: N2Memory
     /// 自动化测试时才标出正确选项
     static let testing = CommandLine.arguments.contains("-uitest")
 
     init() {
         let dir = try! FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let file = dir.appendingPathComponent("srs.json")
+        let file = dir.appendingPathComponent("srs.json"), n2file = dir.appendingPathComponent("n2memory.json")
         if Store.testing && CommandLine.arguments.contains("-reset") {
             try? FileManager.default.removeItem(at: file)
+            try? FileManager.default.removeItem(at: n2file)
             UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
         }
         srs = Srs(file)
         progress = Progress(PrefStore())
+        n2 = N2Memory(n2file)
+        // 测试时把学过的都变成到期
+        let args = CommandLine.arguments
+        if Store.testing, let i = args.firstIndex(of: "-days"), let d = args.at(i + 1).flatMap({ Int($0) }) { n2.today = { N2Memory.day() + d } }
         srs.changed = { [weak self] in self?.objectWillChange.send() }
         progress.changed = { [weak self] in self?.objectWillChange.send() }
+        n2.changed = { [weak self] in self?.objectWillChange.send() }
         // 提前在后台把题库解析好，打开第一课不用等
-        DispatchQueue.global(qos: .userInitiated).async { _ = Course.byTrack; _ = Particles.itemById }
+        DispatchQueue.global(qos: .userInitiated).async { _ = Course.byTrack; _ = Particles.itemById; N2.preload() }
     }
 }
 
@@ -61,13 +68,14 @@ enum Screen: Hashable {
     case lessonEnd(String)
     case stepReview(String)
     case rehearse, practice, memory
+    case n2Session(N2Kind, learning: Bool, key: UUID = UUID()), n2List(N2Kind), n2Detail(String), n2Settings
     case verbClass, formRules, verbList, verbDetail(String), adjRules, keigo, particleList, particleDetail(String)
 }
 
 enum Tab: Int, CaseIterable {
-    case home, course, review, learn
-    var label: String { ["学习", "课程", "复习", "速查"][rawValue] }
-    var icon: String { ["house", "book", "clock.arrow.circlepath", "magnifyingglass"][rawValue] }
+    case home, course, n2, review, learn
+    var label: String { ["学习", "课程", "N2", "复习", "速查"][rawValue] }
+    var icon: String { ["house", "book", "graduationcap", "clock.arrow.circlepath", "magnifyingglass"][rawValue] }
 }
 
 final class Nav: ObservableObject {
@@ -116,6 +124,7 @@ struct RootView: View {
         switch t {
         case .home: HomeView()
         case .course: CourseView()
+        case .n2: N2View()
         case .review: WrongBookView()
         case .learn: LearnView()
         }
@@ -134,6 +143,10 @@ struct ScreenView: View {
         case .rehearse: RehearseView()
         case .practice: PracticeView()
         case .memory: MemoryView()
+        case .n2Session(let k, let learning, _): N2SessionView(kind: k, learning: learning, store: store)
+        case .n2List(let k): N2ListView(kind: k)
+        case .n2Detail(let id): N2DetailView(item: N2.item(id)!)
+        case .n2Settings: N2SettingsView()
         case .verbClass: VerbClassView()
         case .formRules: FormRulesView()
         case .verbList: VerbListView()

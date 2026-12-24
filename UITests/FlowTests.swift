@@ -222,6 +222,85 @@ final class FlowTests: XCTestCase {
         shot("大字-小测")
     }
 
+    /// N2：学一组单词和一组语法，再把日期推后复习
+    private func n2Answer(_ name: String, wrongFirst: Bool) {
+        var first = wrongFirst
+        for n in 0..<60 {
+            if app.navigationBars["本组结果"].exists { return }
+            if app.buttons["right"].firstMatch.exists {
+                if first { first = false; tap("不认识，看答案"); shot("\(name)-不认识") } else { pick(right: true) }
+                if n < 14 { shot("\(name)-\(n)-答后") }
+                (button("下一题").waitForExistence(timeout: 5) ? button("下一题") : button("查看结果")).tap()
+            } else {
+                if n < 6 { shot("\(name)-\(n)-卡片") }
+                tap(["记一记", "开始考"].first { button($0).exists } ?? "开始考")
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTFail("N2 走不到结果页")
+    }
+
+    func test7N2() {
+        launch()
+        tab("N2")
+        shot("N2")
+        tap("学 5 个新单词")
+        n2Answer("N2单词", wrongFirst: true)
+        XCTAssert(app.staticTexts["学了 5 个新单词"].exists)
+        shot("N2单词-结果")
+        tap("返回")
+        tap("学 3 条新语法")
+        tap("我认识，直接考")
+        n2Answer("N2语法", wrongFirst: false)
+        shot("N2语法-结果")
+        tap("返回")
+        shot("N2-学过")
+        // 三天后
+        app.terminate()
+        launch(reset: false, ["-days", "3"])
+        shot("首页-N2到期")
+        tap("N2 单词和语法")
+        shot("N2-到期")
+        tap("复习到期的 5 个单词")
+        shot("N2复习-第1题")
+        pick(right: false)
+        shot("N2复习-答错")
+        tap("下一题")
+        n2Answer("N2复习", wrongFirst: false)
+        XCTAssert(app.staticTexts["复习了 5 个，记得 4 个"].exists)
+        shot("N2复习-结果")
+    }
+
+    func test8N2Lists() {
+        launch(reset: true, ["-dark"])
+        tab("N2")
+        shot("深色-N2")
+        tap("单词表")
+        app.searchFields.firstMatch.tap()
+        app.searchFields.firstMatch.typeText("かい")
+        shot("深色-单词表")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '分解'")).firstMatch.tap()
+        shot("深色-单词详情")
+        app.navigationBars.buttons.firstMatch.tap()
+        if button("取消").exists { button("取消").tap() } else if button("关闭").exists { button("关闭").tap() }
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("语法表")
+        shot("深色-语法表")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '〜'")).firstMatch.tap()
+        shot("深色-语法详情")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("每天学多少")
+        tap("10 个")
+        shot("深色-每天学多少")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("学 3 条新语法")
+        shot("深色-语法卡片")
+        for _ in 0..<3 { tap(["记一记", "开始考"].first { button($0).exists } ?? "开始考") }
+        pick(right: false)
+        shot("深色-语法答错")
+    }
+
     /// 故意连错两次：看推导、换同规则的题
     func test6Derive() {
         launch()
