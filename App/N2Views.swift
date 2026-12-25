@@ -65,7 +65,7 @@ struct N2SettingsView: View {
             }
             T("新词的顺序：先学你错题本里考过的，再学真题里出现过的，最后是其余的。", 13, .regular, C.sub)
             T("单词例句来自 Tatoeba（tatoeba.org，CC BY 2.0 FR，译文转成了简体）、自编句子和真题原句。", 12, .regular, C.sub)
-            if let v = VoicePack.shared { T("朗读音频 \(v.count) 条，由语音合成软件 VOICEVOX 生成。单词 VOICEVOX:No.7，例句 VOICEVOX:玄野武宏。", 12, .regular, C.sub) }
+            if let v = VoicePack.shared { T("朗读音频 \(v.count) 条，由语音合成软件 VOICEVOX 生成。单词和变形 VOICEVOX:No.7，例句 VOICEVOX:玄野武宏。", 12, .regular, C.sub) }
         }
     }
 }

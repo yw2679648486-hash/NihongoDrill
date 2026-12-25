@@ -221,6 +221,7 @@ enum N2Checks {
             }
         }
         if env["N2_VOICE"] != nil { for g in N2.grammar { for e in [g.ex1, g.ex2] { ok(v.clip(N2Grammar.plain(e)) != nil, "语法例句没有音频 \(e)") } } }
+        speech(v, env["N2_VOICE"] != nil)
         for k in v.keys {
             let d = [UInt8](v.clip(k) ?? Data())
             var i = 0, frames = 0
@@ -235,6 +236,33 @@ enum N2Checks {
         let bad = FileManager.default.temporaryDirectory.appendingPathComponent("v-\(UUID().uuidString).bin")
         for s in ["", "N2V1", "N2V1\u{7f}\u{7f}\u{7f}\u{0}{}", "其他文件"] { try! Data(s.utf8).write(to: bad); ok(VoicePack(bad) == nil, "坏音频包") }
         try? FileManager.default.removeItem(at: bad)
+    }
+
+    /// 变形、助词、敬语：每道题、每个例子、每个课堂步骤要读的内容都在清单里，完整音频包里都有
+    private static func speech(_ v: VoicePack, _ full: Bool) {
+        let list = Set(Speech.all.map(\.say.clip))
+        eq(list.count, Speech.all.count, "朗读清单有重复")
+        func has(_ c: Conj, _ tag: String) {
+            ok(list.contains(c.clip), "不在朗读清单里 \(tag) \(c.clip)")
+            ok(!c.reading.isEmpty && !c.clip.contains(where: { "＿«»【】".contains($0) }), "朗读内容有符号 \(tag) \(c.clip)")
+            if full { ok(v.clip(c.clip) != nil, "没有音频 \(tag) \(c.clip)") }
+        }
+        for i in Speech.all { has(i.say, "清单") }
+        let rnd = KRandom(seed: 5)
+        for t in Topic.allCases { for _ in 0..<1500 { if let q = QuestionFactory.random(t, rnd) { has(q.say, q.id) } } }
+        for v in Verbs.all { has(v.word, "动词页"); for f in VForm.allCases where Conjugator.available(v, f) { has(Conjugator.conj(v, f), "动词页") } }
+        for l in Course.all {
+            for s in Classroom.allSteps(l) { if let c = s.say { has(c, s.id) }; for e in s.examples { has(e.say, s.id) } }
+            for c in l.cards { for e in c.ex { has(e.say, l.id) } }
+        }
+        // 写了假名的步骤：正文里的假名部分必须都在读音里，保证取对了要读的那一段
+        for l in Course.all { for s in Classroom.allSteps(l) where s.speak != nil {
+            var r = Substring(s.say!.reading)
+            for ch in s.say!.surface where "ぁ"..."ん" ~= ch {
+                guard let i = r.firstIndex(of: ch) else { ok(false, "写法和假名对不上 \(s.id) \(s.say!)"); break }
+                r = r[r.index(after: i)...]
+            }
+        } }
     }
 
     /// 打印一些题目供人工看

@@ -35,7 +35,8 @@ struct Question {
     let options: [Option]
     let answer: Int
     let explain: [String] // 解析（逐行）
-    let speak: String? // 朗读文本
+    let say: Conj // 朗读的写法和假名
+    var speak: String { say.reading }
     var correct: Option { options[answer] }
 }
 
@@ -181,7 +182,7 @@ enum QuestionFactory {
                 wrongs: VGroup.allCases.filter { $0 != v.group }.map {
                     Option($0.label, nil, $0 == .G2 && Verbs.isTrap(v) ? "陷阱！「る」前是い/え段，但它是例外一类" : nil)
                 },
-                explain: ex, speak: v.kana, rnd)
+                explain: ex, say: v.word, rnd)
         case "F":
             let bug = Conjugator.buggy(v, f).map { relabel(v, f, $0) }.shuffled(rnd)
             let other = Conjugator.otherForms(v, f).shuffled(rnd).filter { $0.conj.reading.count >= 2 }
@@ -190,7 +191,7 @@ enum QuestionFactory {
                 "v|\(v.kanji)|\(f.rawValue)|F", .VERB, .FILL, stem: "把下面的动词变成【\(f.label)】",
                 body: v.kanji, bodySub: "\(v.kana) · \(v.zh)", hint: "先判断：它是几类动词？",
                 correct: disp(v, c), wrongs: picked.map { disp(v, $0.conj, $0.note) },
-                explain: ["✔ 正确：\(c.surface)（\(c.reading)）"] + Conjugator.steps(v, f), speak: c.reading, rnd)
+                explain: ["✔ 正确：\(c.surface)（\(c.reading)）"] + Conjugator.steps(v, f), say: c, rnd)
         case "I":
             if Conjugator.formsOf(v, c).count > 1 { return nil } // 同形（如二类的可能/被动）不出识别题
             let cand = neighbors(f).shuffled(rnd) + Conjugator.quizForms.shuffled(rnd)
@@ -201,7 +202,7 @@ enum QuestionFactory {
                 body: c.surface, bodySub: sub, hint: nil,
                 correct: Option(f.label, f.usage.before("；")),
                 wrongs: pool.map { Option($0.label, $0.usage.before("；"), "「\($0.label)」应该是：\(Conjugator.conj(v, $0).surface)") },
-                explain: ["✔ 正确：\(f.label)"] + Conjugator.steps(v, f), speak: c.reading, rnd)
+                explain: ["✔ 正确：\(f.label)"] + Conjugator.steps(v, f), say: c, rnd)
         case "M":
             func ok(_ x: VForm) -> Bool {
                 meaningForms.contains(x) && (x != .PASS || v.vt) && (v.volitional || ![.VOL, .IMP, .PROHIB].contains(x))
@@ -216,7 +217,7 @@ enum QuestionFactory {
                 body: c.surface, bodySub: sub, hint: nil,
                 correct: Option(mean(f), f.label),
                 wrongs: pool.map { Option(mean($0), $0.label, "这是「\($0.label)」的意思，对应：\(Conjugator.conj(v, $0).surface)") },
-                explain: ["✔ 正确：\(mean(f))（\(f.label)）"] + Conjugator.steps(v, f), speak: c.reading, rnd)
+                explain: ["✔ 正确：\(mean(f))（\(f.label)）"] + Conjugator.steps(v, f), say: c, rnd)
         default: return nil
         }
     }
@@ -240,7 +241,7 @@ enum QuestionFactory {
                 "a|\(a.kanji)|\(f.rawValue)|F", .ADJ, .FILL, stem: "把下面的形容词变成【\(f.label)】",
                 body: a.kanji, bodySub: "\(a.kana) · \(a.zh)", hint: nil,
                 correct: adisp(c), wrongs: picked.map { adisp($0.conj, $0.note) },
-                explain: ["✔ 正确：\(c.surface)"] + steps, speak: c.reading, rnd)
+                explain: ["✔ 正确：\(c.surface)"] + steps, say: c, rnd)
         case "I":
             if f == .ATTR { return nil }
             let pool = AForm.allCases.filter { $0 != f && $0 != .ATTR && !noun($0) && !Adjectives.conj(a, $0).same(c) }.shuffled(rnd).take(3)
@@ -249,7 +250,7 @@ enum QuestionFactory {
                 body: c.surface, bodySub: sub, hint: nil,
                 correct: Option(f.label, f.usage),
                 wrongs: pool.map { Option($0.label, $0.usage, "「\($0.label)」应该是：\(Adjectives.conj(a, $0).surface)") },
-                explain: ["✔ 正确：\(f.label)"] + steps, speak: c.reading, rnd)
+                explain: ["✔ 正确：\(f.label)"] + steps, say: c, rnd)
         case "M":
             guard adjMeaning.contains(f) else { return nil }
             func mean(_ x: AForm) -> String { x.meaningTpl!.replacingOccurrences(of: "{a}", with: a.zh) }
@@ -259,7 +260,7 @@ enum QuestionFactory {
                 body: c.surface, bodySub: sub, hint: nil,
                 correct: Option(mean(f), f.label),
                 wrongs: pool.map { Option(mean($0), $0.label, "这是「\($0.label)」：\(Adjectives.conj(a, $0).surface)") },
-                explain: ["✔ 正确：\(mean(f))"] + steps, speak: c.reading, rnd)
+                explain: ["✔ 正确：\(mean(f))"] + steps, say: c, rnd)
         default: return nil
         }
     }
@@ -298,7 +299,7 @@ enum QuestionFactory {
             return assemble(
                 "p|\(item.id)|F", .PARTICLE, .FILL, stem: "在（　　）中填入最合适的助词", body: item.blank, bodySub: nil, hint: item.zh,
                 correct: Option(item.target), wrongs: item.distractors.map { Option($0, nil, noteFor($0)) },
-                explain: particleExplain(item, "✔ 正确：「\(item.target)」"), speak: item.plain, rnd)
+                explain: particleExplain(item, "✔ 正确：「\(item.target)」"), say: whole(item.plain), rnd)
         case "I":
             let own = p.usages.filter { $0.key != u.key }.shuffled(rnd)
             let others = p.confuse.compactMap { Particles.byId[$0] }.flatMap(\.usages).shuffled(rnd)
@@ -308,14 +309,14 @@ enum QuestionFactory {
                 "p|\(item.id)|I", .PARTICLE, .FUNC, stem: "句中的「\(item.target)」起什么作用？", body: item.marked, bodySub: nil, hint: item.zh,
                 correct: Option(u.label),
                 wrongs: labels.map { Option($0.label, nil, "这是「\(Particles.byId[$0.key.before(".")]!.p)」的用法：\($0.explain)") },
-                explain: particleExplain(item, "✔ 正确：\(u.label)"), speak: item.plain, rnd)
+                explain: particleExplain(item, "✔ 正确：\(u.label)"), say: whole(item.plain), rnd)
         case "M":
             if item.alts.count < 3 { return nil }
             return assemble(
                 "p|\(item.id)|M", .PARTICLE, .MEAN, stem: "这句话是什么意思？（注意「\(item.target)」）", body: item.marked, bodySub: nil, hint: nil,
                 correct: Option(item.zh),
                 wrongs: item.alts.take(3).map { Option($0, nil, "意思不对：注意「\(item.target)」＝\(u.label)") },
-                explain: particleExplain(item, "✔ 正确：\(item.zh)"), speak: item.plain, rnd)
+                explain: particleExplain(item, "✔ 正确：\(item.zh)"), say: whole(item.plain), rnd)
         default: return nil
         }
     }
@@ -353,7 +354,7 @@ enum QuestionFactory {
             let wrongs = (opp.shuffled(rnd).take(1) + others).filter { !same.contains($0.text) }.distinct(\.text).take(3)
             return assemble(
                 id, .KEIGO, .FILL, stem: "「\(e.base)」（\(e.zh)）的【\(kind(son))】是？", body: e.base, bodySub: e.zh, hint: nil,
-                correct: Option(right), wrongs: wrongs, explain: keigoExplain(e, "✔ 正确：\(right)"), speak: right, rnd)
+                correct: Option(right), wrongs: wrongs, explain: keigoExplain(e, "✔ 正确：\(right)"), say: whole(right), rnd)
         case "w":
             let word = f[2]
             let roles = Keigo.roles(word)
@@ -367,7 +368,7 @@ enum QuestionFactory {
             return assemble(
                 id, .KEIGO, .FUNC, stem: "「\(word)」是哪个词的什么敬语？", body: word, bodySub: nil, hint: nil,
                 correct: Option(lab(re.base, rs)), wrongs: cand.map { Option($0) },
-                explain: keigoExplain(re, "✔ 正确：\(lab(re.base, rs))\(extra)"), speak: word, rnd)
+                explain: keigoExplain(re, "✔ 正确：\(lab(re.base, rs))\(extra)"), say: whole(word), rnd)
         case "P":
             guard let n = Int(f[2]), let p = Keigo.patterns.at(n) else { return nil }
             let s = p.masuStem
@@ -386,7 +387,7 @@ enum QuestionFactory {
                     "③ 也可以说「\(p.dict)」的被动形式表示尊敬（〜（ら）れる）。",
                     "⚠ お〜する／お〜いたす 是谦让语；お〜になられる 是双重敬语。",
                 ],
-                speak: "先生は\(p.obj)お\(s)になりました", rnd)
+                say: whole("先生は\(p.obj)お\(s)になりました"), rnd)
         case "H":
             guard let n = Int(f[2]), let p = Keigo.patterns.at(n) else { return nil }
             let s = p.masuStem
@@ -404,7 +405,7 @@ enum QuestionFactory {
                     "② 公式：お＋ます形去ます（\(s)）＋する（更礼貌：いたす）。",
                     "⚠ 自己的动作绝不能用尊敬语（お〜になる）。",
                 ],
-                speak: "私が\(p.obj)お\(s)します", rnd)
+                say: whole("私が\(p.obj)お\(s)します"), rnd)
         default: return nil
         }
     }
@@ -421,12 +422,14 @@ enum QuestionFactory {
 
     // ———————————————— 组装 ————————————————
 
+    private static func whole(_ s: String) -> Conj { Conj(s, s) }
+
     private static func assemble(
         _ id: String, _ topic: Topic, _ type: QType, stem: String, body: String, bodySub: String?, hint: String?,
-        correct: Option, wrongs: [Option], explain: [String], speak: String?, _ rnd: KRandom
+        correct: Option, wrongs: [Option], explain: [String], say: Conj, _ rnd: KRandom
     ) -> Question {
         let opts = (wrongs.take(3) + [correct]).shuffled(rnd)
         return Question(id: id, topic: topic, type: type, stem: stem, body: body, bodySub: bodySub, hint: hint,
-                        options: opts, answer: opts.firstIndex(of: correct)!, explain: explain, speak: speak)
+                        options: opts, answer: opts.firstIndex(of: correct)!, explain: explain, say: say)
     }
 }

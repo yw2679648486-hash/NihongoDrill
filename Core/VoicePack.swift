@@ -1,8 +1,8 @@
 import Foundation
 
-/// 朗读音频包 n2voice.bin：事先用 VOICEVOX 合成好的单词和例句。
+/// 朗读音频包 n2voice.bin：事先用 VOICEVOX 合成好的单词、变形和例句。
 /// 格式："N2V1" + 索引长度（UInt32 小端）+ 索引 JSON {键: [起点, 长度]} + 一段段 ADTS AAC。
-/// 单词的键是 w|写法|假名，句子的键是去掉【】的原文。
+/// 单词的键是 w|写法|假名，变形的键是 c|写法|假名（见 Speech.swift），句子的键是去掉【】的原文。
 final class VoicePack {
     private let data: Data
     private let index: [String: [Int]]

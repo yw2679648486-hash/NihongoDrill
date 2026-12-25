@@ -91,7 +91,7 @@ private struct CardDetail: View {
                     T("正确答案：\(q.correct.text)", 16, .bold, C.good)
                     if let l = c.lastChoice { T("上次选了：\(l)", 16, .regular, C.bad) }
                     T("错 \(c.lapses) 次 · 已复习 \(c.reviews) 次 · 当前间隔 \(interval(c.intervalMin)) · 下次 \(c.mastered ? "—" : relTime(c.due))", 12, .regular, C.sub)
-                    if let s = q.speak { SpeakButton(text: s) }
+                    SpeakButton(q.say)
                     ForEach(q.explain.indices, id: \.self) { T(q.explain[$0], 15) }
                 }
                 TextButton("移出错题本", icon: "trash", color: C.bad) { dismiss(); store.srs.remove(c.id) }.padding(.top, 8)

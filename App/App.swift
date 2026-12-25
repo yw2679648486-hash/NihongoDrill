@@ -184,6 +184,7 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudi
 
     /// key：单词用 id（同样的假名声调可能不同），句子就是原文
     static func speak(_ text: String, key: String? = nil) { shared.say(text, key ?? text) }
+    static func speak(_ c: Conj) { shared.say(c.reading, c.clip) }
 
     private func say(_ text: String, _ key: String) {
         turn += 1
@@ -251,6 +252,7 @@ struct SpeakButton: View {
     @ObservedObject private var tts = Tts.shared
 
     init(text: String, key: String? = nil) { self.text = text; self.key = key }
+    init(_ c: Conj) { text = c.reading; key = c.clip }
 
     var body: some View {
         let on = tts.now?.key == (key ?? text)

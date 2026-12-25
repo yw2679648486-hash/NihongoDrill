@@ -98,7 +98,7 @@ private struct QuestionCard: View {
             if let b = q.bodySub { T(b, 15, .regular, C.sub) }
             HStack(spacing: 18) {
                 // 填空题的朗读就是答案，意思题要靠看，作答后才给听
-                if chosen != nil || (q.type != .FILL && q.type != .MEAN), let sp = q.speak { SpeakButton(text: sp) }
+                if chosen != nil || (q.type != .FILL && q.type != .MEAN) { SpeakButton(q.say) }
                 if q.hint != nil && chosen == nil { TextButton(showHint ? "收起提示" : "提示", icon: "lightbulb") { showHint.toggle() } }
             }
             if let h = q.hint, showHint || chosen != nil { T("提示：\(h)", 14, .regular, C.primary) }

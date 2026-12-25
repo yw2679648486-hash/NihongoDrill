@@ -74,7 +74,7 @@ struct FormRulesView: View {
                     ForEach(samples, id: \.kanji) { v in
                         let c = Conjugator.conj(v, f)
                         T(Conjugator.rule(v, f), 13, .regular, C.sub)
-                        Button { Tts.speak(c.reading) } label: {
+                        Button { Tts.speak(c) } label: {
                             HStack(spacing: 8) {
                                 T("\(v.kanji) → \(c.surface)（\(c.reading)）", 16, .medium, ja: true).multilineTextAlignment(.leading)
                                 Spacer(minLength: 0)
@@ -143,7 +143,7 @@ struct VerbDetailView: View {
                 T(v.group.label, 16, .bold, C.primary)
                 T(Conjugator.classify(v), 14)
                 if let p = v.pair { T("⚠ 易混：\(p)", 14, .regular, C.bad) }
-                SpeakButton(text: v.kana)
+                SpeakButton(v.word)
             }
             T("点任意一行听读音、看推导过程", 13, .regular, C.sub)
             Section {
@@ -159,7 +159,7 @@ struct VerbDetailView: View {
         let c = Conjugator.conj(v, f)
         return Button {
             open = open == f ? nil : f
-            if open == f { Tts.speak(c.reading) }
+            if open == f { Tts.speak(c) }
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {

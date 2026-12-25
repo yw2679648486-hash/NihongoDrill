@@ -170,6 +170,9 @@ final class FlowTests: XCTestCase {
         shot("动词查询-搜索")
         app.buttons.matching(NSPredicate(format: "label CONTAINS '食べる'")).firstMatch.tap()
         shot("动词详情")
+        // 变形部分也有录音
+        button("朗读").tap()
+        XCTAssert(value("录音放完"), "动词录音没有放完")
         app.navigationBars.buttons.firstMatch.tap()
         if button("取消").exists { button("取消").tap() } else if button("关闭").exists { button("关闭").tap() }
         app.navigationBars.buttons.firstMatch.tap()

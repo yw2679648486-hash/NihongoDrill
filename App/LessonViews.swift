@@ -85,7 +85,7 @@ private struct Prompt {
     var hint: String?
     let explain: String
     let more: [String]
-    let speak: String?
+    let say: Conj?
 
     var interactive: Bool { !options.isEmpty }
     /// 答对后把空格填上
@@ -98,13 +98,13 @@ private struct Prompt {
     init(_ s: LStep) {
         title = s.title; sub = s.sub; reading = s.reading; body = s.body; pieces = s.pieces
         options = s.choices.map(\.text); whys = s.choices.map(\.why); answer = s.answer
-        hint = s.hint; explain = s.explain; more = s.more.map { [$0] } ?? []; speak = s.speak
+        hint = s.hint; explain = s.explain; more = s.more.map { [$0] } ?? []; say = s.say
     }
 
     init(_ q: Question) {
         title = q.stem; sub = q.stem; reading = q.bodySub; body = q.body; pieces = []
         options = q.options.map(\.text); whys = q.options.map(\.note); answer = q.answer
-        hint = q.hint; explain = q.explain.first ?? ""; more = Array(q.explain.dropFirst()); speak = q.speak
+        hint = q.hint; explain = q.explain.first ?? ""; more = Array(q.explain.dropFirst()); say = q.say
     }
 }
 
@@ -283,8 +283,7 @@ private struct StepPage: View {
                 }
             }
             // 朗读：未作答的填空题不读（免得读出答案）
-            if let sp = p.speak ?? (p.interactive ? nil : p.body?.replacingOccurrences(of: "[«»]", with: "", options: .regularExpression)),
-               !m.needsAnswer || !p.pieces.isEmpty, !m.derive {
+            if let sp = p.say, !m.needsAnswer || !p.pieces.isEmpty, !m.derive {
                 TextButton("听发音", icon: "speaker.wave.2") { Tts.speak(sp) }.padding(.top, 4)
             }
         }
@@ -485,7 +484,7 @@ private struct Examples: View {
             }
             Spacer(minLength: 0)
             if !hidden {
-                Button { Tts.speak(e.speak ?? e.reading?.components(separatedBy: "→ ").last ?? e.ja) } label: {
+                Button { Tts.speak(e.say) } label: {
                     Image(systemName: "speaker.wave.2").foregroundColor(C.primary).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel("朗读 \(e.ja)")

@@ -6,10 +6,18 @@ enum Dump {
         guard let q else { return "∅" }
         let o = q.options.map { "\($0.text)/\($0.sub ?? "∅")/\($0.note ?? "∅")" }.joined(separator: ";;")
         return [q.id, q.topic.rawValue, q.type.label, q.stem, q.body, q.bodySub ?? "∅", q.hint ?? "∅", o, "\(q.answer)",
-                q.explain.joined(separator: "¶"), q.speak ?? "∅"].joined(separator: " | ")
+                q.explain.joined(separator: "¶"), q.speak].joined(separator: " | ")
     }
 
     static func ex(_ e: Ex) -> String { "\(e.ja)/\(e.reading ?? "∅")/\(e.zh ?? "∅")/\(e.speak ?? "∅")" }
+
+    /// 要合成的朗读内容：种类（s 句子、w 其余）、写法、假名、来自哪个词的哪种变形（用来推声调）
+    static func speech() -> String {
+        var from: [String: String] = [:]
+        for v in Verbs.all { for f in VForm.allCases where Conjugator.available(v, f) { from[Conjugator.conj(v, f).clip, default: ""] += "\(v.kanji).\(f.rawValue).\(v.group.rawValue) " } }
+        for a in Adjectives.all { for f in AForm.allCases { from[Adjectives.conj(a, f).clip, default: ""] += "\(a.kanji).\(f.rawValue).\(a.type.rawValue) " } }
+        return Speech.all.map { "\($0.sentence ? "s" : "w")\t\($0.say.surface)\t\($0.say.reading)\t\((from[$0.say.clip] ?? "").trimmed)\n" }.joined()
+    }
 
     static func all() -> String {
         var out: [String] = []

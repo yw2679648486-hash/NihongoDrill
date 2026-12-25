@@ -16,4 +16,4 @@
 
 部分例句改编自 [Tatoeba](https://tatoeba.org)，CC BY 2.0 FR。
 
-朗读音频由 [VOICEVOX](https://voicevox.hiroshiba.jp/) 合成：单词 VOICEVOX:No.7，例句 VOICEVOX:玄野武宏。再次使用这些音频须遵守 VOICEVOX 和各音声库的使用条款。
+朗读音频由 [VOICEVOX](https://voicevox.hiroshiba.jp/) 合成：单词和变形 VOICEVOX:No.7，例句 VOICEVOX:玄野武宏。再次使用这些音频须遵守 VOICEVOX 和各音声库的使用条款。
