@@ -249,11 +249,13 @@ struct PlanView: View {
 
     var body: some View {
         let m = store.n2, known = N2.words.filter(\.known).count
+        // 先算好再给循环用，改了数量才会刷新
+        let per = N2Kind.allCases.map { m.perDay($0) }, left = N2Kind.allCases.map { m.queue($0).count }
         Page(title: "每日计划") {
             ForEach(N2Kind.allCases, id: \.self) { k in
+                let i = N2Kind.allCases.firstIndex(of: k)!, now = per[i], q = left[i], days = (q + now - 1) / now
                 Section("每天新学多少\(k.label)") {
-                    Flow { ForEach(k.choices, id: \.self) { n in Chip(text: "\(n) \(k.unit)", on: m.perDay(k) == n) { m.setPerDay(k, n) } } }
-                    let q = m.queue(k).count, days = (q + m.perDay(k) - 1) / m.perDay(k)
+                    Flow { ForEach(k.choices, id: \.self) { n in Chip(text: "\(n) \(k.unit)", on: now == n) { m.setPerDay(k, n) } } }
                     T(q == 0 ? "已经全部学过了。" : "还有 \(q) \(k.unit)没学，按这个量约 \(days) 天，\(PlanView.date.string(from: Date().addingTimeInterval(Double(days) * 86400))) 学完。", 13, .regular, C.sub).padding(.top, 4)
                 }
             }

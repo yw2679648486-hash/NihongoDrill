@@ -33,7 +33,13 @@ final class FlowTests: XCTestCase {
     }
 
     private func scroll(to b: XCUIElement) {
-        for _ in 0..<12 where !b.isHittable { if b.frame.midY < 160 { app.swipeDown() } else { app.swipeUp() } }
+        // 在页面中间拖，避开底部的按钮
+        func point(_ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        for _ in 0..<16 where !b.isHittable {
+            let up = b.frame.midY >= 160
+            point(up ? 0.62 : 0.35).press(forDuration: 0.05, thenDragTo: point(up ? 0.3 : 0.67))
+            Thread.sleep(forTimeInterval: 0.4)
+        }
     }
 
     private func back() { app.navigationBars.buttons.firstMatch.tap() }
@@ -368,6 +374,7 @@ final class FlowTests: XCTestCase {
         back(); back(); back()
         tap("调整计划")
         tap("10 个")
+        XCTAssert(button("10 个").isSelected, "选了 10 个没有马上显示")
         shot("深色-每天学多少")
         back()
         XCTAssert(button("还需新学 10").waitForExistence(timeout: 6), "计划没有生效")

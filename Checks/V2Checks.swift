@@ -282,6 +282,7 @@ enum V2Checks {
         ok(top("召し上がる", .keigo)?.entry.title.contains("食べる") == true, "敬语")
         ok(Search.find("わけではない").contains { $0.group == .grammar }, "语法")
         ok(Search.find("词尾").contains { $0.group == .step }, "课堂题干")
+        ok(Search.find("書いて").first?.group == .verb, "变形完全对上的排最前")
         ok(Search.find("  ").isEmpty && Search.find("〜").isEmpty, "空搜索")
         ok(Search.find("zzz没有").isEmpty, "搜不到")
         let w = N2.words[0]

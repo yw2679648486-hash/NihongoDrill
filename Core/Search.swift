@@ -111,7 +111,9 @@ enum Search {
             if best == nil, let m = r.more.first(where: { $0.text.contains(k) }) { best = (4, m.note) }
             if let b = best { hits[r.entry.group, default: []].append((b.0, r.head[0].count, Hit(entry: r.entry, match: b.1))) }
         }
-        return Entry.Group.allCases.compactMap { g in
+        // 有写法或变形完全对得上的那几类排在前面
+        let exact = Entry.Group.allCases.filter { g in hits[g]?.contains { $0.rank <= 2 } == true }
+        return (exact + Entry.Group.allCases.filter { !exact.contains($0) }).compactMap { g in
             guard let hs = hits[g] else { return nil }
             let sorted = hs.enumerated().sorted { ($0.element.rank, $0.element.len, $0.offset) < ($1.element.rank, $1.element.len, $1.offset) }
             return Found(group: g, hits: sorted.prefix(limit).map(\.element.hit), total: hs.count)

@@ -126,7 +126,7 @@ struct DrillView: View {
                     if pool.count < count { T("只有 \(pool.count) 题符合条件，这组就出 \(pool.count) 题。", 14, .medium, C.gold) }
                     PrimaryButton("开始做 \(min(count, pool.count)) 题") { nav.go(.quiz(.drill(Draw(topic: topic, types: types, learned: learned, count: count), feedback, store))) }
                 }
-            } else { ProgressView().frame(maxWidth: .infinity).padding() }
+            } else { T("正在数题…", 14, .regular, C.sub) }
         }
         .task(id: Want(types: types, learned: learned)) {
             let d = Draw(topic: topic, types: types, learned: learned, count: count), scope = store.progress.scope(), cards = Set(store.n2.cards.keys)

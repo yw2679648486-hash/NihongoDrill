@@ -5,14 +5,14 @@ struct EntryPage<Content: View>: View {
     let key: String
     let title: String
     var like = true
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: Content
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
 
     var body: some View {
         let note = store.rec.note(key)
         Page(title: title) {
-            content()
+            content
             Section("笔记") {
                 if !note.isEmpty { T(note, 16) } else { T("写下自己的记忆方法。", 14, .regular, C.sub) }
                 NoteButton(key: key)

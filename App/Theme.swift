@@ -306,15 +306,18 @@ extension View {
     func column() -> some View { frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity).padding(.horizontal, 17) }
 }
 
+// 下面几个容器都存算好的内容，不存闭包：闭包里只引用同一个数据对象时，
+// SwiftUI 会认为没有变化而不刷新。
+
 /// 一块内容
 struct Section<Content: View>: View {
     var title: String?
-    @ViewBuilder let content: () -> Content
-    init(_ title: String? = nil, @ViewBuilder content: @escaping () -> Content) { self.title = title; self.content = content }
+    @ViewBuilder let content: Content
+    init(_ title: String? = nil, @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let title { T(title, 17, .bold).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
-            content()
+            content
         }
         .card()
     }
@@ -431,10 +434,10 @@ struct Tile: View {
 
 /// 白色卡片里的若干行，行与行之间有细线
 struct Rows<Content: View>: View {
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: Content
     var body: some View {
         // 每行自带上边线，第一行的裁掉
-        VStack(spacing: 0, content: content).padding(.top, -1).clipped()
+        VStack(spacing: 0) { content }.padding(.top, -1).clipped()
             .padding(.horizontal, 15).padding(.vertical, 3)
             .background(C.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
@@ -489,8 +492,8 @@ struct RowItem: View {
 struct Fold<Content: View>: View {
     let title: String
     @State private var open: Bool
-    @ViewBuilder let content: () -> Content
-    init(_ title: String, open: Bool = false, @ViewBuilder content: @escaping () -> Content) { self.title = title; _open = State(initialValue: open); self.content = content }
+    @ViewBuilder let content: Content
+    init(_ title: String, open: Bool = false, @ViewBuilder content: () -> Content) { self.title = title; _open = State(initialValue: open); self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button { open.toggle() } label: {
@@ -501,7 +504,7 @@ struct Fold<Content: View>: View {
                 .frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(Press()).accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityValue(open ? "已展开" : "已收起").accessibilityAddTraits(.isButton)
-            if open { content() }
+            if open { content }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -510,20 +513,20 @@ struct Fold<Content: View>: View {
 /// 大字号时把并排改成上下排
 struct Adaptive<Content: View>: View {
     var gap: CGFloat = 10
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: Content
     @Environment(\.dynamicTypeSize) private var size
     var body: some View {
         let l = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: gap)) : AnyLayout(HStackLayout(spacing: gap))
-        l { content() }
+        l { content }
     }
 }
 
 /// 可滚动的普通页面
 struct Page<Content: View>: View {
     let title: String
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: Content
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 12, content: content).column().padding(.top, 8).padding(.bottom, 28) }
+        ScrollView { VStack(alignment: .leading, spacing: 12) { content }.column().padding(.top, 8).padding(.bottom, 28) }
             .background(C.bg.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -534,21 +537,21 @@ struct Page<Content: View>: View {
 struct RootPage<Trailing: View, Content: View>: View {
     let title: String
     let pushed: Bool
-    @ViewBuilder let trailing: () -> Trailing
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let trailing: Trailing
+    @ViewBuilder let content: Content
     var body: some View {
         if pushed {
-            Page(title: title, content: content).toolbar { ToolbarItem(placement: .primaryAction, content: trailing) }
+            Page(title: title) { content }.toolbar { ToolbarItem(placement: .primaryAction) { trailing } }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         T(title, 25, .bold).accessibilityAddTraits(.isHeader)
                         Spacer(minLength: 8)
-                        trailing()
+                        trailing
                     }
                     .frame(minHeight: 48)
-                    content()
+                    content
                 }
                 .column().padding(.top, 8).padding(.bottom, 28)
             }
