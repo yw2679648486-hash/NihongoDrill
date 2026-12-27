@@ -309,9 +309,9 @@ private struct StepPage: View {
             if p.body != nil || !p.pieces.isEmpty { Board(m: m) { m.choose($0, store.progress) }.padding(.top, 18) }
             if !p.interactive && !step.lines.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    // 先只给一条，其余的想看再展开
-                    T(step.lines[0], 16)
-                    if step.lines.count > 1 { Fold("展开规则") { ForEach(step.lines.indices.dropFirst(), id: \.self) { T(step.lines[$0], 16) } } }
+                    // 先给两条，其余的想看再展开
+                    ForEach(step.lines.indices.prefix(2), id: \.self) { T(step.lines[$0], 16) }
+                    if step.lines.count > 2 { Fold("展开其余 \(step.lines.count - 2) 条") { ForEach(step.lines.indices.dropFirst(2), id: \.self) { T(step.lines[$0], 16) } } }
                 }
                 .padding(.top, 14)
             }
@@ -379,6 +379,7 @@ private struct TopBar: View {
             }
         }
         .padding(.horizontal, 8)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge) // 和系统导航栏一样不跟着变大，免得标题压住步数
     }
 }
 
@@ -530,9 +531,9 @@ private struct Examples: View {
                             T(parts[1], 22, .semibold, C.primary, ja: true)
                         }
                         .accessibilityElement(children: .ignore).accessibilityLabel(e.ja)
-                    } else { T(e.ja, 22, .semibold, ja: true) }
+                    } else if e.ja.contains("【") { Sentence(s: e.ja, size: 22) } else { T(e.ja, 22, .semibold, ja: true) }
                     if let r = e.reading { T(r, 13, .regular, C.sub, ja: true) }
-                    if let z = e.zh { T(z, 14, .regular, C.primary) }
+                    if let z = e.zh { T(z, 14, .regular, C.sub) }
                 }
             }
             Spacer(minLength: 0)

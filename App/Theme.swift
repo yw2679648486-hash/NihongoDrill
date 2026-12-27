@@ -434,7 +434,7 @@ struct Rows<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         // 每行自带上边线，第一行的裁掉
-        LazyVStack(spacing: 0, content: content).padding(.top, -1).clipped()
+        VStack(spacing: 0, content: content).padding(.top, -1).clipped()
             .padding(.horizontal, 15).padding(.vertical, 3)
             .background(C.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }

@@ -40,7 +40,7 @@ struct EntryView: View {
         case "s": if let i = Particles.itemById[v] { SentenceView(i: i) } else { lost }
         case "k": if let e = Keigo.entries.first(where: { $0.base == v }) { KeigoEntryView(e: e) } else { lost }
         case "l": if let s = Classroom.stepById(v) { StepEntryView(s: s) } else { lost }
-        case "q": if let q = QuestionFactory.build(v, KRandom(seed: 0)) { EntryPage(key: key, title: "题目") { QuestionBody(q: q); ExplainCard(q: q, chosen: -1) } } else { lost }
+        case "q": if let q = QuestionFactory.build(v, KRandom(seed: 0)) { EntryPage(key: key, title: "题目") { QuestionBody(q: q); ExplainCard(q: q, chosen: -1, letters: false) } } else { lost }
         default: lost
         }
     }

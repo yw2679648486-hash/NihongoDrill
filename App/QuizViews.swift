@@ -273,7 +273,7 @@ private struct ReviewRow: View {
             .buttonStyle(Press()).accessibilityHint(open ? "收起解析" : "展开解析")
             if open {
                 Divide()
-                ExplainCard(q: a.q, chosen: a.chosen ?? -1).padding(-12)
+                ExplainCard(q: a.q, chosen: a.chosen ?? -1, letters: false).padding(-12)
                 HStack { NoteButton(key: a.q.markKey); Spacer(); StarButton(key: a.q.markKey) }
             }
         }

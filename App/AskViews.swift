@@ -93,8 +93,10 @@ struct OptionCard: View {
 /// 解析：先给结论和一条关键依据，其余点开看
 struct ExplainCard: View {
     let q: Question
-    /// -1＝没有作答，只列正确答案
+    /// -1＝没有作答
     let chosen: Int?
+    /// 旁边有没有列出选项；没有就不提 A、B、C、D
+    var letters = true
     /// 放在结论下面的一句说明
     var foot: String?
     /// 单词和语法可以跳到完整条目
@@ -106,14 +108,14 @@ struct ExplainCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            T(ok ? "✓ 答对了 · 答案 \(letter)" : chosen == -1 ? "正确答案 \(letter)" : "已记入错题本 · 正确答案 \(letter)", 16, .bold, ok ? C.good : C.primary).id("result")
+            T(!letters ? "解析" : ok ? "✓ 答对了 · 答案 \(letter)" : "已记入错题本 · 正确答案 \(letter)", 16, .bold, !letters ? C.text : ok ? C.good : C.primary).id("result")
             T(q.reason, 15)
             if let foot { T(foot, 13, .regular, C.sub) }
             SpeakButton(q.sound)
             // 读音题的其他选项没有可靠依据，不列
             let notes = q.options.indices.filter { $0 != q.answer && q.options[$0].note != nil }
             if q.type != .READ && !notes.isEmpty {
-                Fold("其他选项") { ForEach(notes, id: \.self) { k in T("\(["A", "B", "C", "D"][k])「\(q.options[k].text)」\n\(q.options[k].note!)", 14) } }
+                Fold("其他选项") { ForEach(notes, id: \.self) { k in T("\(letters ? ["A", "B", "C", "D"][k] : "")「\(q.options[k].text)」\n\(q.options[k].note!)", 14) } }
             }
             switch q.item {
             case .word(let w)?:

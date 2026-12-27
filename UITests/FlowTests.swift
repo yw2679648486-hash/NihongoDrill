@@ -176,6 +176,8 @@ final class FlowTests: XCTestCase {
         tap("自由练习")
         shot("自由练习")
         tap("开始")
+        XCTAssert(app.staticTexts["第 1 题，共 15 题"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.tabBars.buttons["题库"].isHittable, "答题时底栏还在")
         for i in 0..<3 {
             pick(right: i != 1)
             shot("练习-\(i)")
@@ -301,6 +303,7 @@ final class FlowTests: XCTestCase {
         tap("新学 5 个单词")
         shot("N2单词-先回想")
         tap("查看释义")
+        XCTAssert(button("词性和声调").waitForExistence(timeout: 5), "揭开后没有释义")
         shot("N2单词-揭开")
         // 中途退出再回来，还停在这张卡
         leave()
@@ -373,6 +376,7 @@ final class FlowTests: XCTestCase {
         shot("深色-语法先看例句")
         for _ in 0..<3 {
             tap("查看意思")
+            XCTAssert(button("用法与辨析").waitForExistence(timeout: 5), "揭开后没有意思")
             shot("深色-语法卡片")
             tap(["记一记", "开始考"].first { button($0).exists } ?? "开始考")
         }

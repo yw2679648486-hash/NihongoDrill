@@ -107,7 +107,9 @@ struct N2SessionView: View {
 
     /// 先只给词形和读音（语法给例句），想过以后再揭开
     private func teach(_ s: N2Session, _ i: N2Item) -> some View {
-        VStack(spacing: 0) {
+        // 先取出来：滚动区里只引用 s 的话，s 是同一个对象，界面不会跟着刷新
+        let shown = s.shown
+        return VStack(spacing: 0) {
             HStack {
                 T("新学 · 第 \(s.index + 1) / \(s.items.count) \(kind.unit)，看完一起考", 13, .regular, C.sub)
                 Spacer(minLength: 0)
@@ -118,15 +120,15 @@ struct N2SessionView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         TeachFront(item: i)
-                        if s.shown { TeachBack(item: i).id("back") }
+                        if shown { TeachBack(item: i).id("back") }
                     }
                     .column().padding(.bottom, 16)
                 }
-                .onChange(of: s.shown) { o in if o { withAnimation { sv.scrollTo("back", anchor: .bottom) } } }
+                .onChange(of: shown) { o in if o { withAnimation { sv.scrollTo("back", anchor: .bottom) } } }
             }
             .id(s.index)
             VStack(spacing: 4) {
-                if s.shown { PrimaryButton(s.index + 1 < s.items.count ? "记一记，看下一\(kind.unit)" : "开始考") { m.next() } }
+                if shown { PrimaryButton(s.index + 1 < s.items.count ? "记一记，看下一\(kind.unit)" : "开始考") { m.next() } }
                 else {
                     PrimaryButton(kind == .word ? "查看释义与例句" : "查看意思和接法") { m.show() }
                     TextButton("我认识，直接考") { m.claim() }
@@ -137,7 +139,7 @@ struct N2SessionView: View {
     }
 
     private func ask(_ s: N2Session, _ q: Question, _ i: N2Item, _ retry: Bool) -> some View {
-        let open = s.answered
+        let open = s.answered, hinted = s.hinted, chosen = s.chosen
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 T("\(s.index + 1) / \(s.tasks.count)", 13, .medium, C.sub).accessibilityLabel("第 \(s.index + 1) 步，共 \(s.tasks.count) 步")
@@ -150,9 +152,9 @@ struct N2SessionView: View {
             ScrollViewReader { sv in
                 ScrollView {
                     VStack(spacing: 10) {
-                        AskCard(q: q, open: open, hinted: s.hinted, givesSub: q.type != .FILL || learning) { m.hint() }.padding(.bottom, 4)
-                        ForEach(q.options.indices, id: \.self) { k in OptionCard(i: k, q: q, chosen: s.chosen, open: open) { m.answer(k) } }
-                        if open { ExplainCard(q: q, chosen: s.chosen, foot: s.chosen == q.answer ? nil : "没记住也没关系，过几题会再考。") }
+                        AskCard(q: q, open: open, hinted: hinted, givesSub: q.type != .FILL || learning) { m.hint() }.padding(.bottom, 4)
+                        ForEach(q.options.indices, id: \.self) { k in OptionCard(i: k, q: q, chosen: chosen, open: open) { m.answer(k) } }
+                        if open { ExplainCard(q: q, chosen: chosen, foot: chosen == q.answer ? nil : "没记住也没关系，过几题会再考。") }
                         else { TextButton("不认识，看答案", color: C.sub) { m.answer(nil) } }
                     }
                     .column().padding(.bottom, 16)

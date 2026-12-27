@@ -18,6 +18,12 @@ done
 [ -z "$W" ] && { echo "半小时内没有机器开工"; exit 1; }
 for id in $(echo "$L" | cut -d' ' -f1); do [ "$id" != "$W" ] && gh run cancel "$id" >/dev/null 2>&1; done
 echo "run $W"
-while [ "$(gh run view "$W" --json status -q .status)" != completed ]; do sleep 15; done
+for _ in 1 2 3; do
+  while [ "$(gh run view "$W" --json status -q .status)" != completed ]; do sleep 15; done
+  # 没排到机器的任务会显示“取消”，只重排这些
+  C=$(gh run view "$W" --json jobs -q '.jobs[]|select(.conclusion=="cancelled")|.databaseId')
+  [ -z "$C" ] && break
+  for j in $C; do gh run rerun "$W" --job "$j" && echo "重排 $j"; sleep 20; done
+done
 gh run view "$W" --json jobs -q '.jobs[]|"\(.name) \(.conclusion)"'
 gh run view "$W" --log 2>/dev/null | grep -E 'error|warning: |Test Case.*(passed|failed)|iOS-[0-9]+-[0-9]+ iPhone|Xcode [0-9]' | sed -E 's/^([^\t]*)\t[^\t]*\t[0-9TZ:.-]+ /\1 /' | sort -u | head -80

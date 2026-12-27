@@ -111,9 +111,11 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $nav.tab) {
             ForEach(Tab.allCases, id: \.self) { t in
+                // 上课和答题时藏起底栏。同一栏里各层页面要给出同样的设置，否则从二级页面进答题时藏不掉
+                let bar = nav.paths[t.rawValue].last?.immersive == true ? Visibility.hidden : .visible
                 NavigationStack(path: $nav.paths[t.rawValue]) {
-                    root(t).navigationDestination(for: Screen.self) { s in
-                        ScreenView(screen: s).id(s).toolbar(s.immersive ? .hidden : .visible, for: .tabBar)
+                    root(t).toolbar(bar, for: .tabBar).navigationDestination(for: Screen.self) { s in
+                        ScreenView(screen: s).id(s).toolbar(bar, for: .tabBar)
                     }
                 }
                 .tabItem { Label(t.label, systemImage: t.icon) }
@@ -188,8 +190,8 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudi
     @Published var missing = false
     /// 正在读哪一条
     @Published private(set) var now: (key: String, from: Source)?
-    /// 上一条录音是否完整放完，供模拟器测试查看
-    private(set) var done: String?
+    /// 上一条录音怎么结束的，供模拟器测试查看
+    private(set) var done: (key: String, how: String)?
     private var player: AVAudioPlayer?
     private var utterance: AVSpeechUtterance?
     private var turn = 0
@@ -249,7 +251,7 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudi
                 player = p
                 now = (key, .clip)
                 // 万一没有收到放完的通知，也要恢复按钮
-                DispatchQueue.main.asyncAfter(deadline: .now() + p.duration * Double(n) + 2) { if p === self.player && !p.isPlaying { self.finish() } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + p.duration * Double(n) + 5) { if p === self.player && !p.isPlaying { self.done = (key, "录音没有通知"); self.finish() } }
                 return
             }
         }
@@ -279,7 +281,7 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudi
     func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully ok: Bool) {
         DispatchQueue.main.async {
             guard p === self.player else { return }
-            if ok { self.done = self.now?.key }
+            self.done = self.now.map { (key: $0.key, how: ok ? "录音放完" : "录音中断") }
             self.finish()
         }
     }
@@ -297,6 +299,6 @@ struct SpeakButton: View {
     var body: some View {
         let on = tts.now?.key == (key ?? text)
         TextButton("朗读", icon: on ? "speaker.wave.3.fill" : "speaker.wave.2") { Tts.speak(text, key: key) }
-            .accessibilityValue(on ? tts.now?.from.rawValue ?? "" : Store.testing && tts.done == (key ?? text) ? "录音放完" : "")
+            .accessibilityValue(on ? tts.now?.from.rawValue ?? "" : Store.testing && tts.done?.key == (key ?? text) ? tts.done!.how : "")
     }
 }

@@ -90,7 +90,7 @@ private struct DueList: View {
                 }
                 Spacer(minLength: 0)
             }
-            if going { PrimaryButton("继续复习\(name)", go) } else if n > 0 { PrimaryButton("复习 \(now) 个\(name)", go) }
+            if going { PrimaryButton("继续复习 \(name)", go) } else if n > 0 { PrimaryButton("复习 \(now) \(t == .GRAMMAR ? "条" : t == .WORD ? "个" : "道") \(name)", go) }
         }
         .card()
     }
@@ -178,7 +178,7 @@ private struct WrongDetail: View {
                 if let q {
                     QuestionBody(q: q)
                     if let l = w.card?.lastChoice ?? w.miss?.choice { T("上次选了：\(l)", 16, .regular, C.primary) } else if w.miss != nil { T("上次点了「不认识」", 16, .regular, C.primary) }
-                    ExplainCard(q: q, chosen: -1, link: false)
+                    ExplainCard(q: q, chosen: -1, letters: false, link: false)
                 }
                 if let c = w.card { T("错 \(c.lapses) 次 · 已复习 \(c.reviews) 次 · 当前间隔 \(interval(c.intervalMin)) · 下次 \(c.mastered ? "—" : relTime(c.due))", 12, .regular, C.sub) }
                 if let x = w.miss { T("错 \(x.times) 次 · 来自\(x.from.rawValue) · 最近 \(dateText(x.last))" + (x.fixed.map { " · \(dateText($0)) 纠正" } ?? ""), 12, .regular, C.sub) }
