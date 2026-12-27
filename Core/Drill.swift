@@ -24,19 +24,32 @@ enum Drill {
     }
 
     private static func make(_ t: Topic) -> [String] {
-        func real(_ ids: [String]) -> [String] { ids.filter { QuestionFactory.build($0, KRandom(seed: 0)) != nil } }
+        // 分步拼，写成一长串时 Xcode 推断类型会超时
+        let fim = ["F", "I", "M"]
+        var ids: [String] = []
         switch t {
         case .WORD, .GRAMMAR:
             // 题型沿用学习时的规则：全汉字的词不直接考词义，免得看字猜出来
             return N2.all(t == .WORD ? .word : .grammar).flatMap { i in N2.learnForms(i).map { "n2|\(i.id)|\($0.rawValue)" } }
-        case .VERB: return real(Verbs.all.flatMap { v in ["v|\(v.kanji)|DICT|C"] + Conjugator.quizForms.flatMap { f in ["F", "I", "M"].map { "v|\(v.kanji)|\(f.rawValue)|\($0)" } } })
-        case .ADJ: return real(Adjectives.all.flatMap { a in AForm.allCases.flatMap { f in ["F", "I", "M"].map { "a|\(a.kanji)|\(f.rawValue)|\($0)" } } })
-        case .PARTICLE: return real(Particles.items.flatMap { i in ["F", "I", "M"].map { "p|\(i.id)|\($0)" } })
+        case .VERB:
+            for v in Verbs.all {
+                ids.append("v|\(v.kanji)|DICT|C")
+                for f in Conjugator.quizForms { for k in fim { ids.append("v|\(v.kanji)|\(f.rawValue)|\(k)") } }
+            }
+        case .ADJ:
+            for a in Adjectives.all { for f in AForm.allCases { for k in fim { ids.append("a|\(a.kanji)|\(f.rawValue)|\(k)") } } }
+        case .PARTICLE:
+            for i in Particles.items { for k in fim { ids.append("p|\(i.id)|\(k)") } }
         case .KEIGO:
-            return real(Keigo.entries.indices.flatMap { ["k|S|\($0)|F", "k|K|\($0)|F"] }
-                + Keigo.entries.flatMap { $0.sonkei + $0.kenjo }.distinct { $0 }.map { "k|w|\($0)|I" }
-                + Keigo.patterns.indices.flatMap { Keigo.patterns[$0].humbleOk ? ["k|P|\($0)|F", "k|H|\($0)|F"] : ["k|P|\($0)|F"] })
+            for i in Keigo.entries.indices { ids += ["k|S|\(i)|F", "k|K|\(i)|F"] }
+            let words = Keigo.entries.flatMap { $0.sonkei + $0.kenjo }.distinct { $0 }
+            for w in words { ids.append("k|w|\(w)|I") }
+            for i in Keigo.patterns.indices {
+                ids.append("k|P|\(i)|F")
+                if Keigo.patterns[i].humbleOk { ids.append("k|H|\(i)|F") }
+            }
         }
+        return ids.filter { QuestionFactory.build($0, KRandom(seed: 0)) != nil }
     }
 
     static func typeOf(_ id: String) -> QType? {
