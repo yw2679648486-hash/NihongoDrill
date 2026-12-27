@@ -1,7 +1,7 @@
 import Foundation
 
 // 用法：checks            跑全部检查
-//      checks base／n2    各跑一半
+//      checks base／n2／v2 各跑一部分
 //      checks samples    打印一些 N2 题目
 //      checks dump 文件   打印全部内容，供和安卓版比对
 //      checks speech 文件 打印要合成的朗读内容

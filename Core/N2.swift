@@ -1,6 +1,6 @@
 import Foundation
 
-enum N2Kind: String, CaseIterable {
+enum N2Kind: String, CaseIterable, Codable {
     case word = "w", grammar = "g"
     var label: String { self == .word ? "单词" : "语法" }
     var unit: String { self == .word ? "个" : "条" }
@@ -11,7 +11,7 @@ enum N2Kind: String, CaseIterable {
 }
 
 /// 题目形式。单词：看词选意思、选读音、听（看）读音选意思、看意思选词；语法：句中意思、填空、看意思选语法
-enum N2Form: String {
+enum N2Form: String, Codable {
     case meaning = "词义", reading = "读音", sound = "看假名想意思", recall = "看意思想词"
     case context = "句中意思", fill = "填空", point = "看意思选语法"
 }
@@ -73,6 +73,62 @@ struct N2Question {
     let stem: String, body: String, sub: String?
     let options: [N2Option]
     let answer: Int
+    /// 题目 id：n2|条目|题型
+    var id: String { "n2|\(item.id)|\(form.rawValue)" }
+}
+
+extension N2Item {
+    /// 朗读的文字和音频键
+    var say: (text: String, key: String) {
+        switch self {
+        case .word(let w): return (w.kana.replacingOccurrences(of: "～", with: ""), w.id)
+        case .grammar(let g): let s = N2Grammar.plain(g.ex1); return (s, s)
+        }
+    }
+}
+
+extension Question {
+    /// N2 题也能用同一套练习、存档和界面
+    init(_ q: N2Question) {
+        let s: String
+        switch q.item {
+        case .word(let w): s = w.kana
+        case .grammar(let g): s = N2Grammar.plain(q.form == .fill ? g.ex2 : g.ex1)
+        }
+        self.init(id: q.id, topic: q.item.kind == .word ? .WORD : .GRAMMAR, type: QType(rawValue: q.form.rawValue)!, stem: q.stem, body: q.body, bodySub: q.sub,
+                  hint: nil, options: q.options.map { Option($0.text, nil, $0.note) }, answer: q.answer, explain: [], say: Conj(s, s))
+    }
+
+    /// N2 题对应的单词或语法
+    var item: N2Item? {
+        guard topic.n2 else { return nil }
+        return N2.item(id.parts("|").dropFirst().dropLast().joined(separator: "|"))
+    }
+    var form: N2Form? { N2Form(rawValue: type.rawValue) }
+    /// 朗读的文字和音频键
+    var sound: (text: String, key: String) {
+        if case .word? = item { return item!.say }
+        return (say.reading, say.clip)
+    }
+
+    /// 答完先看的一条关键依据
+    var reason: String {
+        switch item {
+        case .word(let w)?: return w.kanji.isEmpty ? "\(w.w)：\(w.zh)" : "\(w.w)（\(w.kana)）：\(w.zh)"
+        case .grammar(let g)?: return "\(g.title)：\(g.zh)。\(g.tip)"
+        case nil: break
+        }
+        if topic == .KEIGO, id.hasPrefix("k|S") || id.hasPrefix("k|K") || id.hasPrefix("k|w") { return explain.dropFirst().prefix(3).joined(separator: "\n") }
+        if topic == .VERB, type != .CLASS, let r = explain.first(where: { $0.hasPrefix("②") }) { return r.cut(prefix: "② ") }
+        return (explain.first { $0.hasPrefix("①") } ?? explain.at(1) ?? explain[0]).cut(prefix: "① ")
+    }
+}
+
+extension N2Question {
+    init?(_ q: Question) {
+        guard let i = q.item, let f = q.form else { return nil }
+        self.init(item: i, form: f, stem: q.stem, body: q.body, sub: q.bodySub, options: q.options.map { N2Option(text: $0.text, note: $0.note) }, answer: q.answer)
+    }
 }
 
 enum N2 {

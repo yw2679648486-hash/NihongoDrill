@@ -44,6 +44,7 @@ jobs:
           - { part: A, tests: test1LessonFlow test5LargeText test6Derive test8N2Lists }
           - { part: B, tests: test2FailedQuizAndWrongBook test3PracticeAndReference test4OtherTracksDark }
           - { part: C, tests: test7N2 }
+          - { part: D, small: 1, tests: test9ExamSubmit test10WrongRetry test11SearchAndNotes }
     steps:
       - uses: actions/checkout@v5
       - *setup
@@ -51,6 +52,11 @@ jobs:
         run: |
           set -o pipefail
           U=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];c=[(k,x) for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']];k=max(c,key=lambda t:[int(n) for n in t[0].split('iOS-')[1].split('-')])[0];l=[x for q,x in c if q==k];p=[x for x in l if x['name'].endswith('Plus') or 'e' in x['name'].split()[-1]] or l;print(k,p[0]['name'],file=sys.stderr);print(p[0]['udid'])")
+          # D 组在小屏上跑
+          if [ -n "${{ matrix.small }}" ]; then
+            K=$(xcrun simctl list runtimes available -j | python3 -c "import json,sys;print(max((r for r in json.load(sys.stdin)['runtimes'] if r['platform']=='iOS'),key=lambda r:[int(n) for n in r['version'].split('.')])['identifier'])")
+            S=$(xcrun simctl create small com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$K") && U=$S && echo "$K iPhone SE (3rd generation)"
+          fi
           xcrun simctl boot $U; xcrun simctl bootstatus $U -b >/dev/null
           xcodebuild test -project NihongoDrill.xcodeproj -scheme NihongoDrill -destination "id=$U" -derivedDataPath dd -resultBundlePath r.xcresult $(printf -- '-only-testing:UITests/FlowTests/%s ' ${{ matrix.tests }}) CODE_SIGNING_ALLOWED=NO | grep -E 'error|Test Case|TEST|找不到'
       - name: 导出截图

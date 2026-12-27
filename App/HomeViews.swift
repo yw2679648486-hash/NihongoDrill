@@ -1,209 +1,270 @@
 import SwiftUI
 
-/// 首屏只回答：上次学到哪，今天做什么
+extension N2Kind {
+    var topic: Topic { self == .word ? .WORD : .GRAMMAR }
+    var book: String { self == .word ? "N2 核心词汇" : "N2 重点语法" }
+}
+
+/// 学习：今天学什么、复习什么、接着上哪课
 struct HomeView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
+    @AppStorage("book") private var book = N2Kind.word
 
     var body: some View {
-        let p = store.progress, srs = store.srs
+        let p = store.progress
         let resume = p.resume(p.lastTrack)
         let lesson = resume?.lesson ?? p.nextIn(p.lastTrack) ?? Track.allCases.lazy.compactMap { p.nextIn($0) }.first
-        let due = srs.due().count, today = srs.today()
-        ScrollView {
+        RootPage(title: "今日学习", pushed: false) { Pill("调整计划") { nav.go(.plan) } } content: {
+            SearchEntry()
+            BookCard(kind: book, more: "换书") { nav.go(.shelf) }
+            DueCard()
+            Adaptive(gap: 4) {
+                shortcut("doc.text", .red, "专项刷题", .bank)
+                shortcut("xmark.circle", .purple, "错题本", .review(.wrong))
+                shortcut("star", .teal, "我的收藏", .review(.star))
+                shortcut("book", .amber, "速查表", .ref)
+            }
+            Head("继续上课", more: "全部课程") { nav.go(.courses) }
+            if let l = lesson { LessonRow(l: l, at: resume?.step) }
+            else { T("全部课程都学完了。可以去复习，或在课程里重温任意一课。", 15, .regular, C.sub).card() }
+            T("已完成 \(p.done.count) / \(Course.all.count) 课", 13, .regular, C.sub)
+            if !p.helped.isEmpty {
+                Rows { RowItem(icon: "lightbulb", .amber, title: "课堂回练", sub: "\(p.helped.count) 个知识点看过提示，独立答对后移出") { nav.go(.rehearse) } }
+            }
+        }
+    }
+
+    private func shortcut(_ icon: String, _ tint: Tint, _ text: String, _ to: Screen) -> some View {
+        Button { nav.go(to) } label: {
+            VStack(spacing: 6) { Tile(mark: icon, icon: true, tint: tint); T(text, 13).multilineTextAlignment(.center) }
+                .frame(maxWidth: .infinity).padding(.vertical, 6).contentShape(Rectangle())
+        }
+        .buttonStyle(Press()).accessibilityElement(children: .ignore).accessibilityLabel(text).accessibilityAddTraits(.isButton)
+    }
+}
+
+/// 看起来像搜索框的入口
+struct SearchEntry: View {
+    @EnvironmentObject var nav: Nav
+    var body: some View {
+        Button { nav.go(.search) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundColor(C.sub)
+                T("搜单词、语法、例句、变形", 14, .regular, C.sub)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 13).frame(minHeight: 44)
+            .background(C.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(Press()).accessibilityElement(children: .ignore).accessibilityLabel("搜索").accessibilityAddTraits(.isButton)
+    }
+}
+
+/// 自绘封面
+struct Cover: View {
+    let kind: N2Kind
+    var body: some View {
+        let word = kind == .word
+        ZStack(alignment: .topLeading) {
+            Color(UIColor(rgb: word ? 0xFFF7EF : 0xF4F1FF))
+            Canvas { g, z in
+                func leaf(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ c: UInt32) {
+                    var h = g
+                    h.translateBy(x: z.width * x, y: z.height * y)
+                    h.rotate(by: .degrees(26))
+                    h.fill(Path(ellipseIn: CGRect(x: -r, y: -r * 0.72, width: r * 2, height: r * 1.44)), with: .color(Color(UIColor(rgb: c))))
+                }
+                leaf(0.86, 0.96, 36, word ? 0xEF4B45 : 0x655ADE)
+                leaf(0.02, 1.04, 30, word ? 0xFFBA55 : 0x63CCBA)
+            }
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 9) {
-                    T("あ", 20, .bold, .white, ja: true).frame(width: 34, height: 34)
-                        .background(Color(UIColor(rgb: 0xCE542D)), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .accessibilityHidden(true)
-                    T("变形助词通", 16, .bold)
-                }
-                T("今天，学会一个用法", 26, .bold).padding(.top, 22).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
-                T("已完成 \(p.done.count) / \(Course.all.count) 课", 14, .regular, C.sub)
-
-                Hero(lesson: lesson, resume: resume?.step).padding(.top, 18)
-
-                T("接下来", 18, .bold).padding(.top, 24).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
-                if due > 0 {
-                    RowItem(icon: "clock.arrow.circlepath", title: "错题到期复习", sub: "\(due) 道题到了复习时间，现在复习记得最牢", warm: true) {
-                        nav.go(.quiz(QuizSpec(topics: Topic.allCases, count: min(due, 30), mode: .REVIEW)))
-                    }
-                }
-                RowItem(icon: "graduationcap", title: "N2 单词和语法", sub: n2Line, warm: n2Due > 0) { nav.open(.n2) }
-                if !p.helped.isEmpty {
-                    RowItem(icon: "lightbulb", title: "课堂回练", sub: "\(p.helped.count) 个知识点看过提示，独立答对后移出", warm: true) { nav.go(.rehearse) }
-                }
-                RowItem(icon: "checkmark", title: "自由练习", sub: "选题量、范围和模式，做一组题") { nav.go(.practice) }
-
-                HStack(alignment: .top, spacing: 10) {
-                    stat("今日做题", "\(today[0])")
-                    stat("今日正确率", today[0] == 0 ? "-" : "\(today[1] * 100 / today[0])%")
-                    stat("连续天数", "\(srs.streak())")
-                }
-                .padding(.top, 18)
-                T("v\(version) · 累计做题 \(srs.totalAnswered()) · 已掌握 \(srs.mastered().count) 题", 12, .regular, C.sub)
-                    .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 14)
+                Text("JLPT").font(.system(size: 8)).kerning(1)
+                Text("N2").font(.system(size: 22, weight: .bold, design: .serif))
             }
-            .frame(maxWidth: 640).frame(maxWidth: .infinity)
-            .padding(.horizontal, 20).padding(.vertical, 16)
+            .foregroundColor(Color(UIColor(rgb: 0x272835))).padding(.leading, 13).padding(.top, 9)
+            Rectangle().fill(Color(UIColor(rgb: word ? 0xEDD7C5 : 0xDAD5F4))).frame(width: 4)
         }
-        .background(C.bg.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-    }
-
-    private var n2Due: Int { N2Kind.allCases.reduce(0) { $0 + store.n2.dueCount($1) } }
-    private var n2Line: String {
-        let m = store.n2, new = "今天还可学 \(m.leftToday(.word)) 个词、\(m.leftToday(.grammar)) 条语法"
-        return n2Due > 0 ? "到期 \(n2Due) 个 · \(new)" : new
-    }
-
-    private var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
-
-    private func stat(_ label: String, _ value: String) -> some View {
-        VStack(spacing: 3) {
-            T(value, 18, .bold)
-            T(label, 12, .regular, C.sub).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity).padding(10)
-        .background(C.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(label) \(value)")
+        .frame(width: 64, height: 83)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .shadow(color: .black.opacity(0.08), radius: 4, y: 3)
+        .accessibilityHidden(true)
     }
 }
 
-/// 主卡：从断点恢复课程、当前任务和步数
-private struct Hero: View {
-    let lesson: Lesson?
-    let resume: Int?
+/// 当前词书：进度、今天的量、新学和复习
+struct BookCard: View {
+    let kind: N2Kind
+    var more: String?
+    var action: () -> Void = {}
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
-    private let soft = Color(UIColor(rgb: 0xCFEBE1))
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let l = lesson {
-                let steps = Classroom.steps(l, store.progress.done)
-                HStack {
-                    T("\(l.track.label) · 第 \(l.number) 课", 14, .regular, soft)
-                    Spacer(minLength: 8)
-                    Button { nav.open(.course) } label: { T("换线路", 14, .medium, soft).lineLimit(1).frame(minHeight: 44).contentShape(Rectangle()) }
-                        .buttonStyle(Press())
-                }
-                // 标题不压到右上角的太阳
-                T(l.title, 26, .bold, .white).padding(.trailing, 60)
-                T(resume.map { "第 \($0 + 1) / \(steps.count) 步 · \(steps[$0].kind.label)" } ?? "共 \(steps.count) 步 · \(l.sub)", 14, .regular, soft)
-                    .padding(.top, 6).padding(.trailing, 90)
-                Button { nav.go(.lesson(l.id)) } label: {
-                    HStack(spacing: 8) {
-                        T(resume == nil ? "开始学习" : "继续学习", 16, .bold, Color(UIColor(rgb: 0x124C44)))
-                        Image(systemName: "arrow.right").font(.system(size: 16, weight: .semibold)).foregroundColor(Color(UIColor(rgb: 0x124C44)))
+        let m = store.n2, k = kind, queue = m.queue(k).count, learned = m.learned(k), due = m.dueCount(k)
+        let today = m.learnedToday(k), left = min(max(m.perDay(k) - today, 0), queue)
+        let n = min(left > 0 ? min(left, k.group) : k.group, queue)
+        let going = store.drafts.n2(N2Session.slot(k, true)) != nil, back = store.drafts.n2(N2Session.slot(k, false)) != nil
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                Cover(kind: k)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        T(k.book, 17, .bold)
+                        Spacer(minLength: 6)
+                        if let more { TextButton(more, size: 14, action) }
                     }
-                    .padding(.horizontal, 20).frame(minHeight: 50)
-                    .background(Color(UIColor(rgb: 0xFFF9EC)), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    Bar(value: Double(learned) / Double(max(learned + queue, 1)))
+                    T("已学 \(learned) / \(learned + queue)", 13, .regular, C.sub)
                 }
-                .buttonStyle(Press()).padding(.top, 38)
-            } else {
-                T("全部课程都学完了 🎉", 24, .bold, .white)
-                T("可以去复习，或在课程里重温任意一课。", 14, .regular, soft).padding(.top, 6).padding(.bottom, 60)
             }
+            Adaptive(gap: 0) {
+                stat("今日已学", today, C.text) { nav.go(.plan) }
+                stat("还需新学", left, C.text) { nav.go(n > 0 ? .n2Session(k, learning: true) : .plan) }
+                stat("到期复习", due, due > 0 ? C.primary : C.text) { nav.go(.review(.due)) }
+            }
+            Adaptive {
+                // 先复习：有到期的时候，复习是主按钮
+                if n > 0 || going {
+                    let text = going ? "继续新学" : left > 0 ? "新学 \(n) \(k.unit)\(k.label)" : "额外加练 \(n) \(k.unit)"
+                    if due > 0 || left == 0 { SecondaryButton(text) { nav.go(.n2Session(k, learning: true)) } } else { PrimaryButton(text) { nav.go(.n2Session(k, learning: true)) } }
+                }
+                if due > 0 || back { PrimaryButton(back ? "继续复习" : "复习 \(min(due, N2Session.reviewMax)) \(k.unit)\(k.label)") { nav.go(.n2Session(k, learning: false)) } }
+                else { SecondaryButton("专项练习") { nav.go(.drill(k.topic)) } }
+            }
+            if due > m.perDay(k) * 5 { T("到期的比较多，先只复习、少学新的，会轻松一些。", 13, .regular, C.gold) }
+            else if left == 0 && due == 0 && today > 0 { T("✓ 今天的\(k.label)任务完成了", 13, .medium, C.good) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 22)
-        .background(MountainArt().accessibilityHidden(true))
-        .background(C.hero)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .card()
+    }
+
+    private func stat(_ label: String, _ n: Int, _ color: Color, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) {
+            VStack(spacing: 3) { T("\(n)", 25, .semibold, color); T(label, 13, .regular, C.sub) }.frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle())
+        }
+        .buttonStyle(Press()).accessibilityElement(children: .ignore).accessibilityLabel("\(label) \(n)").accessibilityAddTraits(.isButton)
     }
 }
 
-/// 首页主卡背景：原创矢量山景，按卡片宽度缩放、贴底
-struct MountainArt: View {
-    private static let shapes: [(Path, UInt32)] = [
-        (svg("M95 234Q180 202 262 108L302 148 336 133 380 161V250Z"), 0x659C86),
-        (svg("M229 144l33-36 35 36-23-11 2 9-15-12-15 13 1-9Z"), 0xF3E9D4),
-        (svg("M94 234Q181 198 222 192T366 145V250Z"), 0x337768),
-        (svg("M140 238Q254 211 360 166V240Z"), 0x0A443F),
-    ]
-    private static let tree = svg("M0-55L-11-29H-6L-16-11H-10L-20 5H20L10-11H16L6-29H11Z")
-    private static let clouds = svg("M220 70h48m30 11h51m-87-20h23")
-
-    var body: some View {
-        Canvas { g, size in
-            let s = size.width / 360
-            g.translateBy(x: 0, y: size.height - 234 * s)
-            g.scaleBy(x: s, y: s)
-            func col(_ c: UInt32) -> GraphicsContext.Shading { .color(Color(UIColor(rgb: c))) }
-            g.fill(Path(ellipseIn: CGRect(x: 266, y: 58, width: 68, height: 68)), with: col(0xFA9364))
-            g.stroke(Self.clouds, with: .color(Color(UIColor(rgb: 0xFFE4BB)).opacity(0.55)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-            for (p, c) in Self.shapes { g.fill(p, with: col(c)) }
-            for (i, x) in [243.0, 267, 276, 326, 343, 356].enumerated() {
-                let k = Double(i % 3 + 3) / 5
-                g.fill(Self.tree.applying(CGAffineTransform(translationX: x, y: 212 - Double(i) * 6).scaledBy(x: k, y: k)), with: col(0x0A443F))
-            }
-        }
-    }
-
-    /// 只支持这张图用到的路径命令：M L H V Q T Z 和 m l h
-    static func svg(_ d: String) -> Path {
-        var toks: [String] = [], cur = ""
-        for c in d {
-            if c.isLetter { if !cur.isEmpty { toks.append(cur); cur = "" }; toks.append(String(c)); continue }
-            if c == " " || c == "-" { if !cur.isEmpty { toks.append(cur); cur = "" }; if c == "-" { cur = "-" }; continue }
-            cur.append(c)
-        }
-        if !cur.isEmpty { toks.append(cur) }
-        var p = Path(), i = 0, cmd = "", at = CGPoint.zero, ctrl = CGPoint.zero
-        func n() -> CGFloat { defer { i += 1 }; return CGFloat(Double(toks[i])!) }
-        while i < toks.count {
-            if Double(toks[i]) == nil { cmd = toks[i]; i += 1 }
-            switch cmd {
-            case "M": at = CGPoint(x: n(), y: n()); p.move(to: at); cmd = "L"
-            case "m": at = CGPoint(x: at.x + n(), y: at.y + n()); p.move(to: at); cmd = "l"
-            case "L": at = CGPoint(x: n(), y: n()); p.addLine(to: at)
-            case "l": at = CGPoint(x: at.x + n(), y: at.y + n()); p.addLine(to: at)
-            case "H": at.x = n(); p.addLine(to: at)
-            case "h": at.x += n(); p.addLine(to: at)
-            case "V": at.y = n(); p.addLine(to: at)
-            case "Q": ctrl = CGPoint(x: n(), y: n()); at = CGPoint(x: n(), y: n()); p.addQuadCurve(to: at, control: ctrl)
-            case "T": ctrl = CGPoint(x: 2 * at.x - ctrl.x, y: 2 * at.y - ctrl.y); at = CGPoint(x: n(), y: n()); p.addQuadCurve(to: at, control: ctrl)
-            default: p.closeSubpath()
-            }
-        }
-        return p
-    }
-}
-
-/// 自由练习：进入后再选题量、范围和模式
-struct PracticeView: View {
+/// 全站到期摘要
+struct DueCard: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
-    @State private var topics: Set<Topic> = [.VERB, .PARTICLE]
-    @State private var count = 15
-    @State private var mode = Mode.MIXED
-    @State private var scope: Bool? // 空＝自动：学过课就只出学过的
+    var body: some View {
+        let n = [store.n2.dueCount(.word), store.n2.dueCount(.grammar), store.srs.due().count]
+        VStack(alignment: .leading, spacing: 4) {
+            T(n.reduce(0, +) == 0 ? "全部到期 0，今天没有要复习的" : "全部到期 \(n.reduce(0, +))", 14, .medium)
+            Adaptive(gap: 8) {
+                ForEach(0..<3, id: \.self) { i in
+                    Button { nav.go(.review(.due)) } label: {
+                        T("\(["单词", "语法", "基础"][i]) \(n[i])", 14, .medium, n[i] > 0 ? C.primary : C.sub)
+                            .frame(maxWidth: .infinity, minHeight: 44).background(n[i] > 0 ? C.soft : C.bg, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    }
+                    .buttonStyle(Press()).accessibilityElement(children: .ignore).accessibilityLabel("到期 \(["N2 单词", "N2 语法", "基础错题"][i]) \(n[i])").accessibilityAddTraits(.isButton)
+                }
+            }
+        }
+        .card(13)
+    }
+}
+
+/// 从断点继续的一课
+struct LessonRow: View {
+    let l: Lesson
+    let at: Int?
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var nav: Nav
+    var body: some View {
+        let steps = Classroom.steps(l, store.progress.done)
+        let sub = "\(l.track.label)第 \(l.number) 课 · " + (at.map { "第 \($0 + 1) / \(steps.count) 步 · \(steps[$0].kind.label)" } ?? "共 \(steps.count) 步")
+        let word = at == nil ? "开始学习" : "继续学习"
+        Rows { RowItem(l.track.topic, l.title, sub, tail: String(word.prefix(2))) { nav.go(.lesson(l.id)) } }
+            .accessibilityElement(children: .ignore).accessibilityLabel("\(word)，\(l.title)，\(sub)").accessibilityAddTraits(.isButton)
+            .accessibilityAction { nav.go(.lesson(l.id)) }
+    }
+}
+
+// ———————————————— 书架与计划 ————————————————
+
+/// 切书只换首页显示哪一本，两本的进度各自保留
+struct ShelfView: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var nav: Nav
+    @AppStorage("book") private var book = N2Kind.word
 
     var body: some View {
-        let done = store.progress.done.count
-        let learned = scope ?? (done > 0)
-        Page(title: "自由练习") {
-            T("练习内容（可多选）", 14, .bold)
-            Flow { ForEach(Topic.allCases, id: \.self) { t in
-                Chip(text: t.label, on: topics.contains(t)) {
-                    if !topics.contains(t) { topics.insert(t) } else if topics.count > 1 { topics.remove(t) }
+        let m = store.n2
+        Page(title: "我的词书") {
+            ForEach(N2Kind.allCases, id: \.self) { k in
+                let all = N2.all(k).count, learned = m.learned(k), queue = m.queue(k).count, out = all - learned - queue
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 16) {
+                        Cover(kind: k)
+                        VStack(alignment: .leading, spacing: 6) {
+                            T(k.book, 17, .bold)
+                            T("共 \(all) \(k.unit)" + (out > 0 ? "，其中 \(out) \(k.unit)已掌握、不出新题" : ""), 13, .regular, C.sub)
+                            Bar(value: Double(learned) / Double(max(learned + queue, 1)))
+                            T("已学 \(learned) · 记牢 \(m.solid(k)) · 还没学 \(queue)", 13, .regular, C.sub)
+                        }
+                    }
+                    Adaptive {
+                        if book == k { SecondaryButton("正在学这本") { nav.back() } } else { PrimaryButton("换成这本") { book = k; nav.back() } }
+                        SecondaryButton("看全部\(k.label)") { nav.go(.n2List(k)) }
+                    }
                 }
-            } }
-            T("出题范围", 14, .bold).padding(.top, 8)
-            Flow {
-                Chip(text: "只出学过的（\(done) 课）", on: learned) { scope = true }
-                Chip(text: "全部内容", on: !learned) { scope = false }
+                .card()
             }
-            T("范围只限制新题，到期的错题照常复习。", 13, .regular, C.sub)
-            T("题量", 14, .bold).padding(.top, 8)
-            Flow { ForEach([10, 15, 20, 30], id: \.self) { n in Chip(text: "\(n) 题", on: count == n) { count = n } } }
-            T("出题方式", 14, .bold).padding(.top, 8)
-            Flow { ForEach(Mode.allCases, id: \.self) { m in Chip(text: m.label, on: mode == m) { mode = m } } }
-            PrimaryButton("开始") {
-                nav.replace(.quiz(QuizSpec(topics: Topic.allCases.filter(topics.contains), count: count, mode: mode, learnedOnly: learned)))
+            T("换书只改变首页显示哪一本，学习记录和复习安排都不受影响。", 13, .regular, C.sub)
+            Rows { RowItem(icon: "slider.horizontal.3", .purple, title: "每日计划", sub: "单词 \(m.perDay(.word)) 个 · 语法 \(m.perDay(.grammar)) 条") { nav.go(.plan) } }
+        }
+    }
+}
+
+/// 一本 N2 书：学习、复习、词表
+struct BookView: View {
+    let kind: N2Kind
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var nav: Nav
+    var body: some View {
+        Page(title: kind.book) {
+            BookCard(kind: kind)
+            Rows {
+                RowItem(icon: "list.bullet.rectangle", .red, title: "\(kind.label)表", sub: "\(N2.all(kind).count) \(kind.unit)，" + (kind == .word ? "可按写法、读音、意思搜索" : "含接续和例句")) { nav.go(.n2List(kind)) }
+                RowItem(icon: "doc.text", .teal, title: "专项练习", sub: "选题型和题量，不影响复习安排") { nav.go(.drill(kind.topic)) }
+                RowItem(icon: "slider.horizontal.3", .purple, title: "每日计划", sub: "每天新学 \(store.n2.perDay(kind)) \(kind.unit)") { nav.go(.plan) }
+                RowItem(icon: "brain", .amber, title: "记忆原理", sub: "复习时间怎么算，依据是什么") { nav.go(.memory) }
             }
-            .padding(.top, 16)
+        }
+    }
+}
+
+struct PlanView: View {
+    @EnvironmentObject var store: Store
+    private static let date: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.setLocalizedDateFormatFromTemplate("yMMMd")
+        return f
+    }()
+
+    var body: some View {
+        let m = store.n2, known = N2.words.filter(\.known).count
+        Page(title: "每日计划") {
+            ForEach(N2Kind.allCases, id: \.self) { k in
+                Section("每天新学多少\(k.label)") {
+                    Flow { ForEach(k.choices, id: \.self) { n in Chip(text: "\(n) \(k.unit)", on: m.perDay(k) == n) { m.setPerDay(k, n) } } }
+                    let q = m.queue(k).count, days = (q + m.perDay(k) - 1) / m.perDay(k)
+                    T(q == 0 ? "已经全部学过了。" : "还有 \(q) \(k.unit)没学，按这个量约 \(days) 天，\(PlanView.date.string(from: Date().addingTimeInterval(Double(days) * 86400))) 学完。", 13, .regular, C.sub).padding(.top, 4)
+                }
+            }
+            T("新学按小组进行，每组 5 个单词或 3 条语法。学得越多，之后每天要复习的也越多。调整计划不会删除学习记录。", 13, .regular, C.sub)
+            if known > 0 {
+                Section("已掌握的词") {
+                    Toggle(isOn: Binding(get: { m.includeKnown }, set: { m.setIncludeKnown($0) })) { T("也学这 \(known) 个词", 15) }.tint(C.fill)
+                    T("它们在你的 MOJi 记录里已标为掌握，默认不出。", 13, .regular, C.sub)
+                }
+            }
+            T("新词的顺序：先学你错题本里考过的，再学真题里出现过的，最后是其余的。", 13, .regular, C.sub)
         }
     }
 }

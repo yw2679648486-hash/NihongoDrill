@@ -65,6 +65,30 @@ struct Scope {
         case .ADJ: return !adjForms.isEmpty
         case .PARTICLE: return !usages.isEmpty
         case .KEIGO: return !keigoEntries.isEmpty || keigoP || keigoH
+        case .WORD, .GRAMMAR: return false
+        }
+    }
+
+    /// 这道题在不在学过的范围里
+    func allows(_ id: String) -> Bool {
+        let f = id.parts("|")
+        switch f[0] {
+        case "v":
+            guard f.count == 4, let v = Verbs.byKanji(f[1]), let form = VForm(rawValue: f[2]) else { return false }
+            if form == .DICT { return verbClass && (verbTraps || !Verbs.isTrap(v)) }
+            if form == .TE { return verbForms.contains(.TE) || teGroups.contains(TeGroups.of(v)) }
+            return verbForms.contains(form)
+        case "a": return f.count == 4 && AForm(rawValue: f[2]).map(adjForms.contains) == true
+        case "p": return f.count == 3 && usages.contains(f[1].before("#"))
+        case "k":
+            guard f.count == 4 else { return false }
+            switch f[1] {
+            case "P": return keigoP
+            case "H": return keigoH
+            case "w": return Keigo.roles(f[2]).contains { keigoEntries.contains($0.0) }
+            default: return Int(f[2]).map(keigoEntries.contains) == true
+            }
+        default: return false
         }
     }
 }
@@ -265,4 +289,45 @@ enum Course {
     static func scopeOf(_ done: Set<String>) -> Scope { all.filter { done.contains($0.id) }.reduce(Scope()) { $0 + $1.unlock } }
 
     static func after(_ l: Lesson) -> Lesson? { byTrack[l.track]!.at(l.number) }
+}
+
+/// 课程按章折叠
+struct Chapter: Identifiable {
+    let name: String, lessons: [Lesson]
+    var id: String { lessons[0].id }
+
+    private static func nameOf(_ l: Lesson) -> String {
+        let k = l.id.parts(".")[1]
+        switch l.track {
+        case .VERB:
+            switch k {
+            case "class", "trap": return "先分类"
+            case "MASU", "NAI": return "ます形和ない形"
+            case "TA", "NAKATTA": return "过去"
+            case "POT", "VOL", "BA", "TARA", "IMP": return "能、想、如果、命令"
+            case "PASS", "CAUS", "CAUSPASS": return "被动和使役"
+            default: return "て形"
+            }
+        case .ADJ: return ["ATTR", "NEG", "PAST", "NEGPAST"].contains(k) ? "分类、否定、过去" : ["TE", "ADV", "BA"].contains(k) ? "连接和条件" : "样子和程度"
+        case .PARTICLE:
+            if ["wa", "ga", "o"].contains(k) { return "は・が・を" }
+            if ["ni", "de", "e"].contains(k) { return "に・で・へ" }
+            if ["to", "mo", "no", "ka"].contains(k) { return "と・も・の・か" }
+            if ["kara", "made", "yori", "ya"].contains(k) { return "から・まで・より・や" }
+            if ["dake", "shika", "ne", "yo"].contains(k) { return "だけ・しか・ね・よ" }
+            if ["node", "kedo", "noni", "nagara", "shi", "temo", "demo", "nara"].contains(k) { return "连接句子" }
+            return "程度和强调"
+        case .KEIGO: return k.hasPrefix("e") ? "特殊敬语" : "敬语公式"
+        }
+    }
+
+    /// 相邻的同名课归成一章，课号不变
+    static let of: [Track: [Chapter]] = Course.byTrack.mapValues { ls in
+        var out: [(String, [Lesson])] = []
+        for l in ls {
+            let n = nameOf(l)
+            if out.last?.0 == n { out[out.count - 1].1.append(l) } else { out.append((n, [l])) }
+        }
+        return out.map { Chapter(name: $0.0, lessons: $0.1) }
+    }
 }

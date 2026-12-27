@@ -25,57 +25,62 @@ final class Store: ObservableObject {
     let srs: Srs
     let progress: Progress
     let n2: N2Memory
+    let rec: Records
+    let drafts: Drafts
     /// 自动化测试时才标出正确选项
     static let testing = CommandLine.arguments.contains("-uitest")
 
     init() {
         let dir = try! FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         let file = dir.appendingPathComponent("srs.json"), n2file = dir.appendingPathComponent("n2memory.json")
+        let recFile = dir.appendingPathComponent("records.json"), draftFile = dir.appendingPathComponent("drafts.json")
         if Store.testing && CommandLine.arguments.contains("-reset") {
-            try? FileManager.default.removeItem(at: file)
-            try? FileManager.default.removeItem(at: n2file)
+            for f in [file, n2file, recFile, draftFile] { try? FileManager.default.removeItem(at: f) }
             UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
         }
         srs = Srs(file)
         progress = Progress(PrefStore())
         n2 = N2Memory(n2file)
+        rec = Records(recFile)
+        drafts = Drafts(draftFile, rec)
         // 测试时把学过的都变成到期
         let args = CommandLine.arguments
         if Store.testing, let i = args.firstIndex(of: "-days"), let d = args.at(i + 1).flatMap({ Int($0) }) { n2.today = { N2Memory.day() + d } }
         srs.changed = { [weak self] in self?.objectWillChange.send() }
         progress.changed = { [weak self] in self?.objectWillChange.send() }
         n2.changed = { [weak self] in self?.objectWillChange.send() }
+        rec.changed = { [weak self] in self?.objectWillChange.send() }
         // 提前在后台把题库解析好，打开第一课不用等
-        DispatchQueue.global(qos: .userInitiated).async { _ = Course.byTrack; _ = Particles.itemById; N2.preload() }
+        DispatchQueue.global(qos: .userInitiated).async { _ = Course.byTrack; _ = Particles.itemById; N2.preload(); Search.preload(); Topic.allCases.forEach { _ = Drill.all($0) } }
     }
 }
 
-struct QuizSpec: Hashable {
-    var topics: [Topic]
-    var count: Int
-    var mode: Mode
-    var only: String?
-    var lessonId: String?
-    var learnedOnly = false
-    var key = UUID()
-
-    static func lesson(_ l: Lesson) -> QuizSpec { QuizSpec(topics: [l.track.topic], count: Course.quizSize, mode: .NEW, lessonId: l.id) }
-}
-
 enum Screen: Hashable {
+    // 上课和答题，隐藏底栏
     case quiz(QuizSpec)
     case lesson(String, fromStart: Bool = false)
     case lessonEnd(String)
     case stepReview(String)
-    case rehearse, practice, memory
-    case n2Session(N2Kind, learning: Bool, key: UUID = UUID()), n2List(N2Kind), n2Detail(String), n2Settings
-    case verbClass, formRules, verbList, verbDetail(String), adjRules, keigo, particleList, particleDetail(String)
+    case n2Session(N2Kind, learning: Bool, key: UUID = UUID())
+    // 别的栏目的首屏，从快捷入口进来，返回后还在原页
+    case bank, courses, review(ReviewTab), ref
+    case search, shelf, book(N2Kind), plan, notes, voice, about, rehearse, practice, memory, drill(Topic)
+    case n2List(N2Kind), verbClass, formRules, verbList, adjRules, keigo, particleList
+    /// 某个条目的详情，键见 Records
+    case entry(String)
+
+    var immersive: Bool {
+        switch self {
+        case .quiz, .lesson, .lessonEnd, .stepReview, .n2Session: return true
+        default: return false
+        }
+    }
 }
 
 enum Tab: Int, CaseIterable {
-    case home, course, n2, review, learn
-    var label: String { ["学习", "课程", "N2", "复习", "速查"][rawValue] }
-    var icon: String { ["house", "book", "graduationcap", "clock.arrow.circlepath", "magnifyingglass"][rawValue] }
+    case home, bank, course, review, me
+    var label: String { ["学习", "题库", "课程", "复习", "我的"][rawValue] }
+    var icon: String { ["book", "doc.text", "graduationcap", "clock.arrow.circlepath", "person"][rawValue] }
 }
 
 final class Nav: ObservableObject {
@@ -92,10 +97,11 @@ final class Nav: ObservableObject {
             paths[i] = paths[i].dropLast() + [s]
         }
     }
-    func open(_ t: Tab) {
+    /// 回到学习首页；其他栏目停在原来的位置
+    func home() {
         paths[tab.rawValue] = []
-        paths[t.rawValue] = []
-        tab = t
+        paths[Tab.home.rawValue] = []
+        tab = .home
     }
 }
 
@@ -107,7 +113,7 @@ struct RootView: View {
             ForEach(Tab.allCases, id: \.self) { t in
                 NavigationStack(path: $nav.paths[t.rawValue]) {
                     root(t).navigationDestination(for: Screen.self) { s in
-                        ScreenView(screen: s).id(s).toolbar(.hidden, for: .tabBar)
+                        ScreenView(screen: s).id(s).toolbar(s.immersive ? .hidden : .visible, for: .tabBar)
                     }
                 }
                 .tabItem { Label(t.label, systemImage: t.icon) }
@@ -123,10 +129,10 @@ struct RootView: View {
     @ViewBuilder private func root(_ t: Tab) -> some View {
         switch t {
         case .home: HomeView()
+        case .bank: BankView()
         case .course: CourseView()
-        case .n2: N2View()
-        case .review: WrongBookView()
-        case .learn: LearnView()
+        case .review: ReviewView()
+        case .me: MeView()
         }
     }
 }
@@ -140,23 +146,39 @@ struct ScreenView: View {
         case .lesson(let id, let fromStart): LessonView(lesson: Course.byId[id]!, fromStart: fromStart, store: store)
         case .lessonEnd(let id): LessonEndView(l: Course.byId[id]!)
         case .stepReview(let id): StepReviewView(stepId: id)
+        case .n2Session(let k, let learning, _): N2SessionView(kind: k, learning: learning, store: store)
+        case .bank: BankView(pushed: true)
+        case .courses: CourseView(pushed: true)
+        case .review(let t): ReviewView(tab: t, pushed: true)
+        case .ref: LearnView()
+        case .search: SearchView()
+        case .shelf: ShelfView()
+        case .book(let k): BookView(kind: k)
+        case .plan: PlanView()
+        case .notes: NotesView()
+        case .voice: VoiceView()
+        case .about: AboutView()
         case .rehearse: RehearseView()
         case .practice: PracticeView()
         case .memory: MemoryView()
-        case .n2Session(let k, let learning, _): N2SessionView(kind: k, learning: learning, store: store)
+        case .drill(let t): DrillView(topic: t, store: store)
         case .n2List(let k): N2ListView(kind: k)
-        case .n2Detail(let id): N2DetailView(item: N2.item(id)!)
-        case .n2Settings: N2SettingsView()
         case .verbClass: VerbClassView()
         case .formRules: FormRulesView()
         case .verbList: VerbListView()
-        case .verbDetail(let k): VerbDetailView(v: Verbs.byKanji(k)!)
         case .adjRules: AdjRulesView()
         case .keigo: KeigoView()
         case .particleList: ParticleListView()
-        case .particleDetail(let id): ParticleDetailView(p: Particles.byId[id]!)
+        case .entry(let key): EntryView(key: key)
         }
     }
+}
+
+/// 朗读的个人设置；默认不自动读、只读一遍
+enum VoicePrefs {
+    static let auto = "voice.auto", times = "voice.times"
+    static var isAuto: Bool { UserDefaults.standard.bool(forKey: auto) }
+    static var repeats: Int { min(max(UserDefaults.standard.integer(forKey: times), 1), 3) }
 }
 
 /// 朗读日语：音频包里有的放录好的，没有的用系统语音。静音开关打开时也能听到，读的时候压低其他声音
@@ -185,6 +207,18 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudi
     /// key：单词用 id（同样的假名声调可能不同），句子就是原文
     static func speak(_ text: String, key: String? = nil) { shared.say(text, key ?? text) }
     static func speak(_ c: Conj) { shared.say(c.reading, c.clip) }
+    /// 打开了自动朗读才读
+    static func auto(_ s: (text: String, key: String)) { if VoicePrefs.isAuto { shared.say(s.text, s.key) } }
+    /// 换题或离开页面时停下
+    static func stop() { shared.halt() }
+
+    private func halt() {
+        turn += 1
+        guard now != nil || player != nil || utterance != nil else { return }
+        player?.stop()
+        synth.stopSpeaking(at: .immediate)
+        finish()
+    }
 
     private func say(_ text: String, _ key: String) {
         turn += 1
@@ -209,11 +243,13 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudi
     private func start(_ p: AVAudioPlayer?, _ text: String, _ key: String) {
         if let p {
             p.delegate = self
+            let n = VoicePrefs.repeats
+            p.numberOfLoops = n - 1
             if p.play() {
                 player = p
                 now = (key, .clip)
                 // 万一没有收到放完的通知，也要恢复按钮
-                DispatchQueue.main.asyncAfter(deadline: .now() + p.duration + 2) { if p === self.player && !p.isPlaying { self.finish() } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + p.duration * Double(n) + 2) { if p === self.player && !p.isPlaying { self.finish() } }
                 return
             }
         }
@@ -221,9 +257,12 @@ final class Tts: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudi
         let u = AVSpeechUtterance(string: text.replacingOccurrences(of: "（　　）", with: "、"))
         u.voice = voice
         u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
-        utterance = u
         now = (key, .system)
-        synth.speak(u)
+        for i in 0..<VoicePrefs.repeats {
+            let v = i == 0 ? u : u.copy() as! AVSpeechUtterance
+            utterance = v
+            synth.speak(v)
+        }
     }
 
     private func finish() {
@@ -253,6 +292,7 @@ struct SpeakButton: View {
 
     init(text: String, key: String? = nil) { self.text = text; self.key = key }
     init(_ c: Conj) { text = c.reading; key = c.clip }
+    init(_ s: (text: String, key: String)) { text = s.text; key = s.key }
 
     var body: some View {
         let on = tts.now?.key == (key ?? text)

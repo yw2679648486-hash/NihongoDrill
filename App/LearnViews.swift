@@ -1,16 +1,20 @@
 import SwiftUI
 
+/// 速查：规则和全部条目
 struct LearnView: View {
     @EnvironmentObject var nav: Nav
     var body: some View {
-        Page(title: "速查", large: true) {
-            VStack(spacing: 0) {
-                RowItem(icon: "square.grid.2x2", title: "动词分类（最重要）", sub: "一类／二类／三类怎么判断，例外一类清单") { nav.go(.verbClass) }
-                RowItem(icon: "arrow.triangle.branch", title: "动词各种变形规则", sub: "ます・ない・て・た・可能・意向・命令・ば・被动・使役，带口诀") { nav.go(.formRules) }
-                RowItem(icon: "magnifyingglass", title: "动词查询", sub: "选任意动词，看全部变形和推导过程") { nav.go(.verbList) }
-                RowItem(icon: "slider.horizontal.3", title: "形容词变形", sub: "い形／な形规则对照，陷阱词") { nav.go(.adjRules) }
-                RowItem(icon: "person.2", title: "敬语", sub: "尊敬语／谦让语特殊动词表和公式") { nav.go(.keigo) }
-                RowItem(icon: "link", title: "助词", sub: "\(Particles.all.count) 个助词、\(Particles.usageMap.count) 种用法、\(Particles.items.count) 个例句") { nav.go(.particleList) }
+        Page(title: "速查") {
+            SearchEntry()
+            Rows {
+                RowItem(icon: "square.grid.2x2", .teal, title: "动词分类（最重要）", sub: "一类／二类／三类怎么判断，例外一类清单") { nav.go(.verbClass) }
+                RowItem(icon: "arrow.triangle.branch", .teal, title: "动词各种变形规则", sub: "ます・ない・て・た・可能・意向・命令・ば・被动・使役，带口诀") { nav.go(.formRules) }
+                RowItem(icon: "magnifyingglass", .teal, title: "动词查询", sub: "选任意动词，看全部变形和推导过程") { nav.go(.verbList) }
+                RowItem(icon: "slider.horizontal.3", .pink, title: "形容词变形", sub: "い形／な形规则对照，陷阱词") { nav.go(.adjRules) }
+                RowItem(icon: "person.2", .blue, title: "敬语", sub: "尊敬语／谦让语特殊动词表和公式") { nav.go(.keigo) }
+                RowItem(icon: "link", .amber, title: "助词", sub: "\(Particles.all.count) 个助词、\(Particles.usageMap.count) 种用法、\(Particles.items.count) 个例句") { nav.go(.particleList) }
+                RowItem(icon: "character.book.closed", .red, title: "N2 单词表", sub: "\(N2.words.count) 个，可按写法、读音、意思搜索") { nav.go(.n2List(.word)) }
+                RowItem(icon: "list.bullet.rectangle", .purple, title: "N2 语法表", sub: "\(N2.grammar.count) 条，含接续和例句") { nav.go(.n2List(.grammar)) }
             }
         }
     }
@@ -32,7 +36,7 @@ struct VerbClassView: View {
             }
             Section("例外一类（像二类的一类动词）") {
                 ForEach(Verbs.all.filter(Verbs.isTrap), id: \.kanji) { v in
-                    Button { nav.go(.verbDetail(v.kanji)) } label: {
+                    Button { nav.go(.entry("v:\(v.kanji)")) } label: {
                         HStack {
                             T("\(v.kanji)（\(v.kana)）", 16, ja: true)
                             Spacer(minLength: 8)
@@ -55,7 +59,7 @@ struct VerbClassView: View {
             Section("为什么分类这么重要") {
                 T("几乎所有变形规则都按类别分开：一类改词尾的“段”，二类直接去「る」，三类整体记。类别判断错，后面全错。", 14)
             }
-            PrimaryButton("去做动词变形题") { nav.go(.quiz(QuizSpec(topics: [.VERB], count: 15, mode: .NEW))) }
+            PrimaryButton("去做动词变形题") { nav.go(.quiz(QuizSpec(topics: [.VERB], count: 15, mode: .NEW, name: "动词变形练习"))) }
         }
     }
 }
@@ -109,13 +113,13 @@ struct VerbListView: View {
                 if !sub.isEmpty {
                     T(g.label, 16, .bold, C.primary).padding(.top, 6)
                     ForEach(sub, id: \.kanji) { v in
-                        Button { nav.go(.verbDetail(v.kanji)) } label: {
+                        Button { nav.go(.entry("v:\(v.kanji)")) } label: {
                             HStack(spacing: 8) {
                                 T(v.kanji, 18, ja: true).frame(maxWidth: .infinity, alignment: .leading)
                                 T(v.kana, 14, ja: true).frame(maxWidth: .infinity, alignment: .leading)
                                 HStack(spacing: 6) {
                                     T(v.zh, 14)
-                                    if Verbs.isTrap(v) { Tag("例外", C.bad) }
+                                    if Verbs.isTrap(v) { Tag("例外", C.primary) }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
@@ -136,13 +140,13 @@ struct VerbDetailView: View {
     let v: Verb
     @State private var open: VForm?
     var body: some View {
-        Page(title: "\(v.kanji)（\(v.kana)）") {
+        EntryPage(key: "v:\(v.kanji)", title: "\(v.kanji)（\(v.kana)）") {
             Section {
                 T(v.kanji, 32, .semibold, ja: true)
                 T("\(v.kana) · \(v.zh)", 15)
                 T(v.group.label, 16, .bold, C.primary)
                 T(Conjugator.classify(v), 14)
-                if let p = v.pair { T("⚠ 易混：\(p)", 14, .regular, C.bad) }
+                if let p = v.pair { T("⚠ 易混：\(p)", 14, .regular, C.primary) }
                 SpeakButton(v.word)
             }
             T("点任意一行听读音、看推导过程", 13, .regular, C.sub)
@@ -201,10 +205,10 @@ struct AdjRulesView: View {
             Section("查某个形容词") {
                 Flow { ForEach(Adjectives.all, id: \.kanji) { a in Chip(text: a.kanji, on: pick == a.kanji, ja: true) { pick = a.kanji } } }
                 T("\(p.kanji)（\(p.kana)）· \(p.zh) · \(p.type.label)", 16, .bold).padding(.top, 8)
-                if let t = p.trap { T("⚠ \(t)", 13, .regular, C.bad) }
+                if let t = p.trap { T("⚠ \(t)", 13, .regular, C.primary) }
                 ForEach(AForm.allCases, id: \.self) { f in KV(k: f.label, v: Adjectives.conj(p, f).surface + (f == .ATTR ? "＋名词" : ""), ja: true) }
             }
-            PrimaryButton("去做形容词题") { nav.go(.quiz(QuizSpec(topics: [.ADJ], count: 15, mode: .NEW))) }
+            PrimaryButton("去做形容词题") { nav.go(.quiz(QuizSpec(topics: [.ADJ], count: 15, mode: .NEW, name: "形容词变形练习"))) }
         }
     }
 }
@@ -229,7 +233,7 @@ struct KeigoView: View {
                     "「いただく」：食べる・飲む・もらう 的谦让", "「拝」字开头都是谦让：拝見する・拝借する・拝聴する",
                 ], id: \.self) { T($0, 14) }
             }
-            PrimaryButton("去做敬语题") { nav.go(.quiz(QuizSpec(topics: [.KEIGO], count: 15, mode: .NEW))) }
+            PrimaryButton("去做敬语题") { nav.go(.quiz(QuizSpec(topics: [.KEIGO], count: 15, mode: .NEW, name: "敬语练习"))) }
         }
     }
 
@@ -248,7 +252,7 @@ struct ParticleListView: View {
     var body: some View {
         Page(title: "助词") {
             ForEach(Particles.all, id: \.id) { p in
-                Button { nav.go(.particleDetail(p.id)) } label: {
+                Button { nav.go(.entry("p:\(p.id)")) } label: {
                     HStack(spacing: 12) {
                         T(p.p, 24, .bold, C.primary, ja: true).frame(width: 84, alignment: .leading)
                         VStack(alignment: .leading, spacing: 3) {
@@ -271,7 +275,7 @@ struct ParticleDetailView: View {
     let p: Particle
     @EnvironmentObject var nav: Nav
     var body: some View {
-        Page(title: "「\(p.p)」") {
+        EntryPage(key: "p:\(p.id)", title: "「\(p.p)」", like: false) {
             Section {
                 T(p.p, 40, .bold, C.primary, ja: true)
                 T(p.kind, 13, .regular, C.sub)
@@ -283,20 +287,12 @@ struct ParticleDetailView: View {
                 Section("用法\(i + 1)：\(u.label)") {
                     T(u.explain, 14)
                     ForEach(Particles.itemsFor(u.key), id: \.id) { it in
-                        Button { Tts.speak(it.plain) } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                T(it.marked, 16, ja: true)
-                                T(it.zh, 13, .regular, C.sub)
-                            }
-                            .multilineTextAlignment(.leading).padding(.vertical, 5)
-                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }
-                        .buttonStyle(Press()).accessibilityHint("朗读")
+                        ExampleLine(s: it.marked, zh: it.zh).padding(.vertical, 4)
                     }
                 }
             }
             if !p.compare.isEmpty { Section("易混辨析") { ForEach(p.compare, id: \.self) { T("⚖ \($0)", 14) } } }
-            PrimaryButton("专项练习「\(p.p)」") { nav.go(.quiz(QuizSpec(topics: [.PARTICLE], count: 10, mode: .MIXED, only: p.id))) }
+            PrimaryButton("专项练习「\(p.p)」") { nav.go(.quiz(QuizSpec(topics: [.PARTICLE], count: 10, mode: .MIXED, only: p.id, name: "助词「\(p.p)」"))) }
         }
     }
 }

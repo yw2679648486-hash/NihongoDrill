@@ -5,6 +5,7 @@
 - `Core/` 题库、课程、复习算法（纯 Swift，不依赖界面）
 - `Core/N2*.swift`、`Core/Fsrs.swift` N2 单词和语法记忆；词表 `n2.json` 不在仓库里，没有它时用自编的小样例
 - `Core/VoicePack.swift` 读取朗读音频包 `n2voice.bin`；仓库里的是样例词的小包，包里没有的用系统语音
+- `Core/Records.swift`、`Core/Session.swift`、`Core/Drill.swift`、`Core/Search.swift` 收藏笔记与错题索引、一组练习的存档、专项抽题、离线搜索
 - `App/` 界面
 - `Checks/` 逻辑检查，电脑上运行 `sh tools/check.sh`
 - `UITests/` 模拟器流程与截图

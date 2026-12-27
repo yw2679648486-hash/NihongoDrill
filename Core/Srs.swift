@@ -124,7 +124,7 @@ final class Srs {
     // —— 统计 ——
 
     private static let calendar = Calendar(identifier: .gregorian)
-    private static func key(_ d: Date) -> String {
+    static func key(_ d: Date) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: d)
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }

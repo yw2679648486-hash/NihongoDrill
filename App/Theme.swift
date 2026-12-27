@@ -1,28 +1,73 @@
 import SwiftUI
 
-/// 配色：暖白底、墨绿正文、深青主按钮、赭橙标变化部分；深色模式自动切换
+/// 配色：浅灰底、白色卡片、红色主操作、绿色表示正确；深色模式自动切换
 enum C {
-    private static func c(_ light: UInt32, _ dark: UInt32) -> Color {
+    fileprivate static func c(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(rgb: dark) : UIColor(rgb: light) })
     }
-    static let bg = c(0xFBFAF5, 0x101A18)
-    static let text = c(0x173C38, 0xDCE8E3)
-    static let sub = c(0x60746E, 0x9DB3AC)
-    static let primary = c(0x125E54, 0x7CC9B5)
-    static let onPrimary = c(0xFFFFFF, 0x003A31)
-    static let primaryBox = c(0xD9EAE0, 0x1F4A42)
-    static let onPrimaryBox = c(0x0E3F38, 0xCDEDE3)
-    static let accent = c(0xB54121, 0xF0916A)
-    static let accentBox = c(0xFFEADB, 0x4A2414)
-    static let onAccentBox = c(0x852F16, 0xFFD9C8)
-    static let board = c(0xFFFFFF, 0x16221F)
-    static let card = c(0xF2F3EC, 0x1A2724)
-    static let outline = c(0xCAD7CE, 0x4A625B)
-    static let line = c(0xDDE3DB, 0x2D3D39)
-    static let good = c(0x1F7A62, 0x6CC7A9)
-    static let bad = c(0xB54121, 0xF0916A)
-    static let gold = c(0x8A6508, 0xE0B54A)
-    static let hero = Color(UIColor(rgb: 0x10534B))
+    static let bg = c(0xF5F6F8, 0x141417)
+    static let card = c(0xFFFFFF, 0x222327)
+    static let text = c(0x22242B, 0xF3F3F5)
+    static let sub = c(0x686C77, 0xB3B5BF)
+    /// 红色文字和图标
+    static let primary = c(0xD6313D, 0xFF737B)
+    /// 红底按钮，两种模式相同，上面放白字
+    static let fill = c(0xD6313D, 0xD6313D)
+    static let onFill = Color.white
+    static let soft = c(0xFFECEF, 0x45262B)
+    static let onSoft = c(0x9A1F2A, 0xFFD0D3)
+    static let good = c(0x08745C, 0x62DBB0)
+    static let okBox = c(0xDEF6F1, 0x173A33)
+    static let onOkBox = c(0x064F3F, 0xC2F3E2)
+    static let gold = c(0x9A5210, 0xF2B66A)
+    static let outline = c(0xDCDEE5, 0x4B4C56)
+    static let line = c(0xEDEEF2, 0x393941)
+}
+
+/// 分类图标的六组颜色
+struct Tint {
+    let fg: Color, bg: Color
+    private init(_ f: UInt32, _ b: UInt32, _ fd: UInt32, _ bd: UInt32) { fg = C.c(f, fd); bg = C.c(b, bd) }
+    static let red = Tint(0xBD3546, 0xFFECEE, 0xFF8A93, 0x45262B)
+    static let purple = Tint(0x6056BC, 0xEFEDFF, 0xB3ABFF, 0x302C52)
+    static let teal = Tint(0x117873, 0xDEF6F1, 0x6BD9CB, 0x173A37)
+    static let amber = Tint(0x9A5210, 0xFFF2DB, 0xF2B66A, 0x43321B)
+    static let blue = Tint(0x305BA8, 0xE7EFFF, 0x93B6FF, 0x23304F)
+    static let pink = Tint(0x9D457D, 0xFFE6F9, 0xF09BD0, 0x452338)
+}
+
+extension Topic {
+    var tint: Tint {
+        switch self {
+        case .WORD: return .red
+        case .GRAMMAR: return .purple
+        case .VERB: return .teal
+        case .PARTICLE: return .amber
+        case .KEIGO: return .blue
+        case .ADJ: return .pink
+        }
+    }
+    /// 图标里的字
+    var mark: String {
+        switch self {
+        case .WORD: return "単"
+        case .GRAMMAR: return "文"
+        case .VERB: return "て"
+        case .PARTICLE: return "に"
+        case .KEIGO: return "敬"
+        case .ADJ: return "い"
+        }
+    }
+    var short: String {
+        switch self {
+        case .WORD: return "词汇"
+        case .GRAMMAR: return "语法"
+        case .VERB: return "动词"
+        case .PARTICLE: return "助词"
+        case .KEIGO: return "敬语"
+        case .ADJ: return "形容词"
+        }
+    }
 }
 
 extension UIColor {
@@ -116,7 +161,7 @@ enum Typeset {
     private static func kata(_ c: Character) -> Bool { ("\u{30A0}"..."\u{30FF}").contains(c) }
     private static func hira(_ c: Character) -> Bool { ("\u{3041}"..."\u{309F}").contains(c) }
 
-    /// 白板上的句子：«…» 标成橙色，＿／（　　）画成空格线；片假名词、汉字词、汉字＋送假名不拆行
+    /// 白板上的句子：«…» 标成红色，＿／（　　）画成空格线；片假名词、汉字词、汉字＋送假名不拆行
     static func board(_ s: String, _ size: CGFloat) -> AttributedString {
         var out = AttributedString()
         var plain = "", prev: Character = " "
@@ -126,8 +171,8 @@ enum Typeset {
             if c == "«" { flush(); mark = ""; continue }
             if c == "»", let m = mark {
                 var a = make(glue(m), size, .semibold, .ja)
-                a.foregroundColor = C.accent
-                a.backgroundColor = C.accentBox
+                a.foregroundColor = C.primary
+                a.backgroundColor = C.soft
                 out += a
                 mark = nil; prev = " "
                 continue
@@ -136,7 +181,7 @@ enum Typeset {
             if c == "＿" {
                 flush()
                 var a = make("\u{00A0}?\u{00A0}", size, .semibold, .ja)
-                a.foregroundColor = C.accent
+                a.foregroundColor = C.primary
                 a.underlineStyle = .single
                 out += a
                 prev = " "
@@ -173,36 +218,30 @@ struct T: View {
     }
 }
 
+/// 主要操作：红底白字
 struct PrimaryButton: View {
     let text: String
     let action: () -> Void
     init(_ text: String, _ action: @escaping () -> Void) { self.text = text; self.action = action }
-    var body: some View {
-        Button(action: action) {
-            T(text, 17, .bold, C.onPrimary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .background(C.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(Press())
-    }
+    var body: some View { Button(action: action) { ButtonFace(text: text, fg: C.onFill, bg: C.fill) }.buttonStyle(Press()) }
 }
 
+/// 次要操作：浅红底红字
 struct SecondaryButton: View {
     let text: String
     let action: () -> Void
     init(_ text: String, _ action: @escaping () -> Void) { self.text = text; self.action = action }
+    var body: some View { Button(action: action) { ButtonFace(text: text, fg: C.primary, bg: C.soft) }.buttonStyle(Press()) }
+}
+
+private struct ButtonFace: View {
+    let text: String
+    let fg: Color, bg: Color
     var body: some View {
-        Button(action: action) {
-            T(text, 16, .bold, C.primary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(C.outline, lineWidth: 1.5))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(Press())
+        T(text, 16, .bold, fg).multilineTextAlignment(.center)
+            .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48)
+            .background(bg, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .contentShape(Rectangle())
     }
 }
 
@@ -210,25 +249,61 @@ struct TextButton: View {
     let text: String
     var icon: String?
     var color: Color
+    var size: CGFloat
     let action: () -> Void
-    init(_ text: String, icon: String? = nil, color: Color = C.primary, _ action: @escaping () -> Void) {
-        self.text = text; self.icon = icon; self.color = color; self.action = action
+    init(_ text: String, icon: String? = nil, color: Color = C.primary, size: CGFloat = 16, _ action: @escaping () -> Void) {
+        self.text = text; self.icon = icon; self.color = color; self.size = size; self.action = action
     }
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let icon { Image(systemName: icon).foregroundColor(color) }
-                T(text, 16, .medium, color)
+                T(text, size, .medium, color)
             }
-            .frame(minHeight: 48).contentShape(Rectangle())
+            .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(Press())
+    }
+}
+
+/// 右上角的小按钮
+struct Pill: View {
+    let text: String
+    let action: () -> Void
+    init(_ text: String, _ action: @escaping () -> Void) { self.text = text; self.action = action }
+    var body: some View {
+        Button(action: action) {
+            T(text, 13, .medium, C.primary).padding(.horizontal, 12).frame(minHeight: 34).background(C.soft, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(Press())
+    }
+}
+
+/// 只有图标的按钮
+struct IconButton: View {
+    let icon: String
+    let label: String
+    var color = C.text
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundColor(color).frame(width: 44, height: 44).contentShape(Rectangle()) }
+            .buttonStyle(Press()).accessibilityLabel(label)
     }
 }
 
 /// 按下时变淡，松开恢复
 struct Press: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.55 : 1) }
+}
+
+extension View {
+    /// 白色卡片
+    func card(_ pad: CGFloat = 16) -> some View {
+        frame(maxWidth: .infinity, alignment: .leading).padding(pad).background(C.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    /// 内容最宽 640，两边留 17
+    func column() -> some View { frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity).padding(.horizontal, 17) }
 }
 
 /// 一块内容
@@ -241,9 +316,29 @@ struct Section<Content: View>: View {
             if let title { T(title, 17, .bold).padding(.bottom, 4).accessibilityAddTraits(.isHeader) }
             content()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(C.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .card()
+    }
+}
+
+/// 分区标题；右边可放一个入口
+struct Head: View {
+    let text: String
+    var more: String?
+    var action: () -> Void = {}
+    init(_ text: String, more: String? = nil, _ action: @escaping () -> Void = {}) { self.text = text; self.more = more; self.action = action }
+    var body: some View {
+        HStack {
+            T(text, 18, .bold).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if let more {
+                Button(action: action) {
+                    HStack(spacing: 4) { T(more, 14, .regular, C.sub); Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(C.sub) }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(Press()).accessibilityElement(children: .ignore).accessibilityLabel(more).accessibilityAddTraits(.isButton)
+            }
+        }
+        .frame(minHeight: 44)
     }
 }
 
@@ -265,11 +360,11 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                if on { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundColor(C.onPrimary) }
-                T(text, 15, .medium, on ? C.onPrimary : C.text, ja: ja)
+                if on { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundColor(C.onFill) }
+                T(text, 15, .medium, on ? C.onFill : C.text, ja: ja)
             }
-            .padding(.horizontal, 14).frame(minHeight: 40)
-            .background(on ? C.primary : .clear, in: Capsule())
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(on ? C.fill : C.card, in: Capsule())
             .overlay(Capsule().stroke(on ? .clear : C.outline, lineWidth: 1))
             .contentShape(Capsule())
         }
@@ -305,54 +400,160 @@ struct Flow: Layout {
 
 struct Divide: View { var body: some View { Rectangle().fill(C.line).frame(height: 1) } }
 
-/// 圆角方块图标＋标题＋说明的一行
+/// 细进度条
+struct Bar: View {
+    let value: Double
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(C.line)
+                if value > 0 { Capsule().fill(C.fill).frame(width: max(5, g.size.width * min(value, 1))) }
+            }
+        }
+        .frame(height: 5).accessibilityHidden(true)
+    }
+}
+
+/// 圆角方块里的图标或一个字
+struct Tile: View {
+    let mark: String
+    var icon = false
+    var tint = Tint.red
+    var body: some View {
+        Group {
+            if icon { Image(systemName: mark).font(.system(size: 18, weight: .medium)).foregroundColor(tint.fg) }
+            else { Text(mark).font(.custom("HiraginoSans-W6", fixedSize: 19)).foregroundColor(tint.fg) }
+        }
+        .frame(width: 40, height: 40).background(tint.bg, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// 白色卡片里的若干行，行与行之间有细线
+struct Rows<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        // 每行自带上边线，第一行的裁掉
+        LazyVStack(spacing: 0, content: content).padding(.top, -1).clipped()
+            .padding(.horizontal, 15).padding(.vertical, 3)
+            .background(C.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+/// 图标＋标题＋说明的一行，放在 Rows 里
 struct RowItem: View {
-    let icon: String
+    let tile: Tile
     let title: String
     let sub: String
-    var warm = false
+    var tail: String?
+    var ja = false
     let action: () -> Void
+
+    init(_ topic: Topic, _ title: String, _ sub: String, tail: String? = nil, ja: Bool = false, _ action: @escaping () -> Void) {
+        self.init(tile: Tile(mark: topic.mark, tint: topic.tint), title: title, sub: sub, tail: tail, ja: ja, action: action)
+    }
+    init(icon: String, _ tint: Tint = .red, title: String, sub: String, tail: String? = nil, action: @escaping () -> Void) {
+        self.init(tile: Tile(mark: icon, icon: true, tint: tint), title: title, sub: sub, tail: tail, action: action)
+    }
+    init(tile: Tile, title: String, sub: String, tail: String? = nil, ja: Bool = false, action: @escaping () -> Void) {
+        self.tile = tile; self.title = title; self.sub = sub; self.tail = tail; self.ja = ja; self.action = action
+    }
+
     var body: some View {
         Button(action: action) {
             VStack(spacing: 0) {
-                HStack(spacing: 14) {
-                    Image(systemName: icon).font(.system(size: 20, weight: .medium)).foregroundColor(warm ? C.accent : C.primary)
-                        .frame(width: 48, height: 48)
-                        .background(warm ? C.accentBox : C.primaryBox, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                Divide()
+                HStack(spacing: 12) {
+                    tile
                     VStack(alignment: .leading, spacing: 3) {
-                        T(title, 16, .bold)
-                        T(sub, 13, .regular, C.sub)
+                        T(title, 16, .bold, ja: ja)
+                        if !sub.isEmpty { T(sub, 13, .regular, C.sub) }
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(C.sub)
+                    if let tail { T(tail, 13, .medium, C.primary) }
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(C.sub)
                 }
-                .padding(.vertical, 12).frame(minHeight: 72)
-                Divide()
+                .padding(.vertical, 11).frame(minHeight: 66)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(Press())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title)，\(sub)")
+        .accessibilityLabel([title, sub.nonEmpty, tail].compactMap { $0 }.joined(separator: "，"))
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// 点开才显示的一段
+struct Fold<Content: View>: View {
+    let title: String
+    @State private var open: Bool
+    @ViewBuilder let content: () -> Content
+    init(_ title: String, open: Bool = false, @ViewBuilder content: @escaping () -> Content) { self.title = title; _open = State(initialValue: open); self.content = content }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { open.toggle() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 12, weight: .bold)).foregroundColor(C.primary).frame(width: 14)
+                    T(title, 15, .medium, C.primary)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(Press()).accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityValue(open ? "已展开" : "已收起").accessibilityAddTraits(.isButton)
+            if open { content() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 大字号时把并排改成上下排
+struct Adaptive<Content: View>: View {
+    var gap: CGFloat = 10
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var size
+    var body: some View {
+        let l = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: gap)) : AnyLayout(HStackLayout(spacing: gap))
+        l { content() }
     }
 }
 
 /// 可滚动的普通页面
 struct Page<Content: View>: View {
     let title: String
-    var large = false
     @ViewBuilder let content: () -> Content
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12, content: content)
-                .frame(maxWidth: 640, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 28)
+        ScrollView { VStack(alignment: .leading, spacing: 12, content: content).column().padding(.top, 8).padding(.bottom, 28) }
+            .background(C.bg.ignoresSafeArea())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 五个栏目的首屏：大标题＋右上角入口。从别的栏目点进来时改用普通标题，能返回原页
+struct RootPage<Trailing: View, Content: View>: View {
+    let title: String
+    let pushed: Bool
+    @ViewBuilder let trailing: () -> Trailing
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        if pushed {
+            Page(title: title, content: content).toolbar { ToolbarItem(placement: .primaryAction, content: trailing) }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        T(title, 25, .bold).accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: 8)
+                        trailing()
+                    }
+                    .frame(minHeight: 48)
+                    content()
+                }
+                .column().padding(.top, 8).padding(.bottom, 28)
+            }
+            .background(C.bg.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
         }
-        .background(C.bg.ignoresSafeArea())
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(large ? .large : .inline)
     }
 }

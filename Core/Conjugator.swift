@@ -1,6 +1,6 @@
 import Foundation
 
-struct Conj {
+struct Conj: Codable {
     let surface: String
     let reading: String
     init(_ surface: String, _ reading: String) { self.surface = surface; self.reading = reading }

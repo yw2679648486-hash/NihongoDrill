@@ -1,30 +1,47 @@
 import Foundation
 
-enum Topic: String, CaseIterable {
-    case VERB, ADJ, PARTICLE, KEIGO
+enum Topic: String, CaseIterable, Codable {
+    case VERB, ADJ, PARTICLE, KEIGO, WORD, GRAMMAR
+    /// 基础四类；N2 两类另有自己的学习和复习安排
+    static let allCases: [Topic] = [.VERB, .ADJ, .PARTICLE, .KEIGO]
+    var n2: Bool { self == .WORD || self == .GRAMMAR }
     var label: String {
         switch self {
         case .VERB: return "动词变形"
         case .ADJ: return "形容词变形"
         case .PARTICLE: return "助词"
         case .KEIGO: return "敬语"
+        case .WORD: return "N2 词汇"
+        case .GRAMMAR: return "N2 语法"
+        }
+    }
+    /// 有哪些题型
+    var types: [QType] {
+        switch self {
+        case .VERB: return [.FILL, .MEAN, .FUNC, .CLASS]
+        case .ADJ, .PARTICLE: return [.FILL, .MEAN, .FUNC]
+        case .KEIGO: return [.FILL, .FUNC]
+        case .WORD: return [.WMEAN, .READ, .SOUND, .RECALL]
+        case .GRAMMAR: return [.CONTEXT, .FILL, .POINT]
         }
     }
 }
 
-enum QType: String {
+enum QType: String, Codable {
     case FILL = "填空", FUNC = "作用", MEAN = "意思", CLASS = "分类"
+    // N2 的题型，名字和 N2Form 相同
+    case WMEAN = "词义", READ = "读音", SOUND = "看假名想意思", RECALL = "看意思想词", CONTEXT = "句中意思", POINT = "看意思选语法"
     var label: String { rawValue }
 }
 
-struct Option: Equatable {
+struct Option: Equatable, Codable {
     let text: String
     var sub: String? = nil
     var note: String? = nil
     init(_ text: String, _ sub: String? = nil, _ note: String? = nil) { self.text = text; self.sub = sub; self.note = note }
 }
 
-struct Question {
+struct Question: Codable {
     let id: String
     let topic: Topic
     let type: QType
@@ -42,6 +59,7 @@ struct Question {
 
 /// 题目 id 规则（错题本靠 id 重新生成题目，每次选项顺序重新打乱）：
 ///  v|动词|形|F/I/M   a|形容词|形|F/I/M   p|例句id|F/I/M   k|S/K|序号|F   k|w|词|I   k|P/H|序号|F
+///  n2|条目 id|题型
 enum QuestionFactory {
     static func build(_ id: String, _ rnd: KRandom = KRandom()) -> Question? {
         let f = id.parts("|")
@@ -58,6 +76,9 @@ enum QuestionFactory {
         case "k":
             guard f.count == 4 else { return nil }
             return keigoQ(id, f, rnd)
+        case "n2":
+            guard f.count >= 4, let i = N2.item(f[1..<(f.count - 1)].joined(separator: "|")), let form = N2Form(rawValue: f.last!) else { return nil }
+            return Question(N2.ask(i, form, rnd))
         default: return nil
         }
     }
@@ -75,6 +96,7 @@ enum QuestionFactory {
                 id = "a|\(a.kanji)|\(f.rawValue)|\(adjType(rnd))"
             case .PARTICLE: id = randomParticleId(rnd, only, scope?.usages)
             case .KEIGO: id = scope.map { scopedKeigoId(rnd, $0) } ?? randomKeigoId(rnd)
+            case .WORD, .GRAMMAR: id = nil // 走专项的题目清单
             }
             guard let id, !used.contains(id) else { continue }
             if let q = build(id, rnd) { return q }
